@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arcade</title>
+<link rel="artifact-thumbnail" href="cover.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: borne d'arcade, énergie néon
+   IDEA: le fronton d'une borne avec trois cartouches à choisir
+   PICTURE: les vignettes des trois jeux, grandes, dans des cadres lumineux
+   COLOUR and TYPE: nuit #0b0a10, orange néon pour Pump, bleu froid pour Surchauffe, jaune banane pour Donkey Dodge ; Anton + Barlow
+   LAYOUT: titre, trois cartes côte à côte, 2 colonnes sous 1000px, 1 sous 640px */
+:root{color-scheme:dark;--bg:#0b0a10;--ink:#f6f1ea;--mute:#a59fb2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#1d1830,#0b0a10 70%);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:clamp(24px,5vw,56px) 16px}
+h1{font:clamp(44px,8vw,80px)/1 Anton,sans-serif;margin:0 0 6px;letter-spacing:2px;text-shadow:0 0 18px #ff6a2a88,0 0 40px #4fd1ff44,0 0 60px #f4d22233}
+p.sub{color:var(--mute);margin:0 0 clamp(24px,4vw,44px)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2.4vw,28px);width:min(1320px,100%)}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}}
+a.card{--c:#ff6a2a;display:block;color:inherit;text-decoration:none;border:2px solid var(--c);border-radius:16px;overflow:hidden;background:#15131c;transition:transform .2s,box-shadow .2s}
+a.card.cold{--c:#4fd1ff}
+a.card.jungle{--c:#f4d222}
+a.card:hover,a.card:focus-visible{transform:translateY(-4px);box-shadow:0 0 28px -4px var(--c);outline:none}
+a.card img{display:block;width:100%;aspect-ratio:1200/630;object-fit:cover;background:#000}
+.info{padding:16px 20px 20px}
+.info h2{font:32px/1.05 Anton,sans-serif;margin:0 0 4px;color:var(--c)}
+.info p{margin:0 0 14px;color:var(--mute)}
+.play{display:inline-block;font-weight:700;padding:10px 18px;border-radius:10px;background:var(--c);color:#0b0a10}
+.keys{margin-top:28px;color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){a.card{transition:none}}
+</style>
+</head>
+<body>
+<h1>ARCADE</h1>
+<p class="sub">Choisis ton jeu — ← → puis Entrée</p>
+<div class="grid">
+  <a class="card" href="pump/index.html">
+    <img src="pump/thumb.png" alt="Aperçu de Pump Empire">
+    <div class="info"><h2>Pump Empire</h2><p>Gym tycoon : monte ta salle de muscu, fais grimper la Hype, ouvre des franchises.</p><span class="play">Jouer ▶</span></div>
+  </a>
+  <a class="card cold" href="surchauffe/index.html">
+    <img src="surchauffe/thumb.png" alt="Aperçu de Surchauffe">
+    <div class="info"><h2>Surchauffe</h2><p>Data center tycoon : empile les serveurs, gère la chaleur, évite l'incendie.</p><span class="play">Jouer ▶</span></div>
+  </a>
+  <a class="card jungle" href="dodge/index.html">
+    <img src="dodge/thumb.jpg" alt="Aperçu de Donkey Dodge">
+    <div class="info"><h2>Donkey Dodge</h2><p>Plateformes en duel : esquive les bananes des singes, seul contre l'IA ou à deux sur un clavier.</p><span class="play">Jouer ▶</span></div>
+  </a>
+</div>
+<p class="keys">Trois jeux, des classements séparés, du solo et du multijoueur.</p>
+<script>
+{const cards=[...document.querySelectorAll('a.card')];cards[0].focus();
+addEventListener('keydown',e=>{const i=cards.indexOf(document.activeElement);
+if(e.key==='ArrowRight'||e.key==='ArrowDown'){cards[(i+1)%cards.length].focus();e.preventDefault()}
+if(e.key==='ArrowLeft'||e.key==='ArrowUp'){cards[(i-1+cards.length)%cards.length].focus();e.preventDefault()}});}
+</script>
+</body>
+</html>

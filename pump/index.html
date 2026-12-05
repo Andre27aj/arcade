@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pump Empire — Gym Tycoon</title>
+<link rel="artifact-thumbnail" href="thumb.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: affiche de salle de muscu, énergie brute, humour bienveillant
+   IDEA: le comptoir d'accueil d'une salle : tableau des abonnés, néons, caisse
+   PICTURE: la salle vue de dessus, pleine de clients qui soulèvent et grossissent avec la Hype
+   COLOUR and TYPE: noir caoutchouc, orange néon, jaune laiton ; Anton pour les titres, Barlow pour le reste
+   LAYOUT: bandeau compteurs, salle au centre, panneau de gestion à droite, barre de construction en bas */
+:root{color-scheme:dark;--bg:#0e0d12;--panel:#17151d;--panel2:#211e29;--line:#34303f;--ink:#f6f1ea;--mute:#a59fb2;--hot:#ff6a2a;--gold:#ffd166;--good:#5ee08a;--bad:#ff5a6e;--warn:#ffb020;--ach:#c49bff;--cold:#4fd1ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+button{font:600 13px Barlow,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;min-height:34px;padding:0 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--hot)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.num{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hot,button.hot{background:var(--hot);border-color:var(--hot);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-rows:auto 1fr auto;height:100vh;height:100dvh}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:7px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{font:22px Anton,sans-serif;letter-spacing:.5px;margin-right:2px}
+.logo b{color:var(--hot);font-weight:400}
+.chip{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px 9px;min-height:34px}
+.chip small{color:var(--mute);font-size:11px}
+.chip .num{font-size:17px}
+.chip.money .num{color:var(--gold);font-size:19px}
+.chip .pb{min-height:24px;padding:0 7px;font-size:14px}
+.top .sp{flex:1}
+.speed{padding:2px 4px}.speed button{min-width:30px;padding:0 5px;min-height:28px}
+.speed button.on{background:var(--hot);border-color:var(--hot)}
+</style>
+<div class="app">
+<header class="top">
+  <div class="logo">PUMP EMPIRE<b>.</b></div>
+  <div class="chip money" title="Caisse et revenu net de la dernière minute"><span class="num" id="cMoney">0 €</span><small id="cNet">+0 €/min</small></div>
+  <div class="chip" title="Hype : attire plus de clients, et des plus gros"><small>Hype</small><span class="num" id="cHype" style="color:var(--hot)">0</span></div>
+  <div class="chip" title="Clients dans la salle / capacité"><small>Clients</small><span class="num" id="cCl">0</span></div>
+  <div class="chip" title="Satisfaction moyenne"><small>Satisf.</small><span class="num" id="cSat">60 %</span></div>
+  <div class="chip" title="Prix de l’entrée (touches - et +)"><small>Entrée</small><button class="pb" id="pMinus" aria-label="Baisser le prix">−</button><span class="num" id="cPrice">8 €</span><button class="pb" id="pPlus" aria-label="Monter le prix">+</button></div>
+  <div class="chip" id="cBrandWrap" title="Réputation de marque : +5 % par point"><small>Marque</small><span class="num" id="cBrand">0</span></div>
+  <div class="sp"></div>
+  <div class="chip speed" title="Vitesse (Espace = pause)"><button data-sp="0">❚❚</button><button data-sp="1" class="on">×1</button><button data-sp="2">×2</button><button data-sp="4">×4</button></div>
+  <button id="bBub" title="Bulles de pensée (B)">💬</button>
+  <button id="bDirt" title="Carte de la saleté (D)">Saleté</button>
+  <button id="bSound" title="Son">♪</button><button id="bMusic" title="Musique">♫</button>
+  <a href="../index.html" title="Retour à l’arcade" style="display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--ink);text-decoration:none;font:600 13px Barlow,sans-serif">← Arcade</a>
+  <button id="bMenu" title="Menu (Échap)">☰ Menu</button>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 370px;min-height:0}
+.stage{position:relative;min-height:0;background:radial-gradient(ellipse at 50% 40%,#1c1922,#0a090d)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.banner{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:8px 16px;border-radius:10px;font-weight:600;background:rgba(255,176,32,.16);border:1px solid var(--warn);color:#ffe2a8;display:none;text-align:center;max-width:90%;z-index:3}
+.banner.on{display:block}
+.tuto{position:absolute;left:12px;bottom:12px;max-width:min(520px,calc(100% - 24px));display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:rgba(23,21,29,.94);border:1px solid var(--hot);z-index:3}
+.tuto[hidden]{display:none}
+.tuto b{color:var(--hot);font-family:"Barlow Condensed"}
+.tuto button{min-height:28px;padding:0 8px;flex:none}
+.toasts{position:absolute;right:12px;top:60px;display:grid;gap:6px;width:min(340px,70%);pointer-events:none;z-index:3}
+.toast{padding:8px 12px;border-radius:8px;background:rgba(23,21,29,.96);border-left:4px solid var(--cold);font-size:13px;animation:tin .25s ease-out}
+.toast.good{border-color:var(--good)}.toast.bad{border-color:var(--bad)}.toast.warn{border-color:var(--warn)}.toast.ach{border-color:var(--ach);color:#e6d6ff}
+@keyframes tin{from{transform:translateX(20px);opacity:0}}
+.tip{position:absolute;pointer-events:none;background:rgba(14,13,18,.96);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;display:none;max-width:250px;z-index:5}
+.mhud{position:absolute;left:12px;top:12px;width:min(300px,45%);padding:10px 12px;border-radius:10px;background:rgba(23,21,29,.92);border:1px solid var(--line);font-size:13px;z-index:3}
+.mhud[hidden]{display:none}
+.mhud h4{margin:0 0 4px;font:20px Anton,sans-serif;letter-spacing:.3px}
+.mhud .g{display:flex;gap:6px;align-items:baseline;margin:3px 0}
+.mhud .g b{width:16px;flex:none}
+.mhud .rk{display:flex;justify-content:space-between;gap:8px}
+</style>
+<div class="main">
+<section class="stage" id="stage">
+  <canvas id="cv"></canvas>
+  <div class="banner" id="banner"></div>
+  <div class="toasts" id="toasts"></div>
+  <div class="tuto" id="tuto"><b id="tutoN">1/5</b><span id="tutoT"></span><button id="tutoX">Passer</button></div>
+  <div class="tip" id="tip"></div>
+  <div class="mhud" id="mhud" hidden></div>
+</section>
+
+<style>
+.side{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0}
+.insp{padding:12px;border-bottom:1px solid var(--line);min-height:120px;max-height:46%;overflow:auto}
+.insp h3{margin:0 0 4px;font:22px Anton,sans-serif;letter-spacing:.3px}
+.insp p{margin:0 0 8px;color:var(--mute);font-size:12.5px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px;margin-bottom:8px}
+.kv span:nth-child(odd){color:var(--mute)}
+.kv span:nth-child(even){text-align:right}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;border-bottom:3px solid transparent;color:var(--mute);min-height:40px;padding:0 4px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--hot)}
+.pane{flex:1;overflow:auto;padding:12px;display:none}
+.pane.on{display:block}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px}
+.card h4{margin:0;font:600 14px Barlow}
+.card .meta{color:var(--mute);font-size:12px}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:20px;background:#0e0d12;border:1px solid var(--line)}
+.bar{height:7px;border-radius:4px;background:#0e0d12;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%}
+.ok{color:var(--good)}.ko{color:var(--bad)}.wa{color:var(--warn)}
+.sec{font:600 12px Barlow;color:var(--mute);margin:12px 0 6px;text-transform:none}
+.sec:first-child{margin-top:0}
+.spark{width:100%;height:60px;display:block}
+.achl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ach{font-size:12px;padding:6px 8px;border-radius:8px;background:#0e0d12;border:1px solid var(--line);color:var(--mute)}
+.ach.on{color:#e6d6ff;border-color:var(--ach)}
+.log{font-size:12px;color:var(--mute);display:grid;gap:3px}
+.arch{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.arch i{width:18px;height:18px;border-radius:50%;display:block}
+.prog{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}
+.prog span{font-size:11px;padding:1px 7px;border-radius:20px;border:1px solid var(--line)}
+.prog span.done{background:#1e3a28;border-color:#2f6b4a;color:#bdf5c4}
+.prog span.cur{border-color:var(--hot);color:#ffcfb8}
+input[type=range]{width:100%;accent-color:var(--hot)}
+</style>
+<aside class="side">
+  <div class="insp" id="insp"></div>
+  <div class="tabs" role="tablist">
+    <button data-tab="gym" class="on">Salle</button>
+    <button data-tab="staff">Équipe</button>
+    <button data-tab="clients">Clients</button>
+    <button data-tab="quarter">Quartier</button>
+    <button data-tab="stats">Stats</button>
+  </div>
+  <div class="pane on" id="p-gym"></div>
+  <div class="pane" id="p-staff"></div>
+  <div class="pane" id="p-clients"></div>
+  <div class="pane" id="p-quarter"></div>
+  <div class="pane" id="p-stats"></div>
+</aside>
+</div>
+
+<style>
+.build{display:flex;gap:8px;align-items:stretch;padding:8px 10px;background:var(--panel);border-top:1px solid var(--line);min-height:96px}
+.cats{display:flex;flex-direction:column;gap:4px}
+.cats button{min-height:26px;font-size:12px;text-align:left}
+.cats button.on{background:var(--hot);border-color:var(--hot)}
+.items{display:flex;gap:6px;overflow-x:auto;flex:1;padding-bottom:2px}
+.item{flex:none;width:92px;display:grid;justify-items:center;gap:1px;padding:5px 4px;border-radius:10px;min-height:80px}
+.item canvas{width:44px;height:40px}
+.item .n{font-size:11px;line-height:1.15;text-align:center}
+.item .c{font-size:13px;color:var(--gold)}
+.item.on{border-color:var(--gold);background:#2a2618}
+.item.lock{opacity:.5}
+.item.lock .c{color:var(--mute);font-size:11px}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:4px;flex:none;width:210px}
+.tools button{font-size:12px;min-height:26px;padding:0 6px}
+.tools button.on{background:var(--hot);border-color:var(--hot)}
+@media (max-width:900px){
+  body{overflow:auto}.app{height:auto}
+  .main{grid-template-columns:1fr}.stage{height:62vh}.side{border-left:0}.pane{max-height:60vh}
+  .build{flex-wrap:wrap}.tools{width:100%;grid-template-columns:repeat(4,1fr)}
+}
+</style>
+<footer class="build">
+  <div class="cats" id="cats"></div>
+  <div class="items" id="items"></div>
+  <div class="tools">
+    <button id="tSell" title="Clic droit sur un équipement fait pareil">Vendre</button>
+    <button id="tMove" title="M">Déplacer (M)</button>
+    <button id="tExpX">Agrandir →</button>
+    <button id="tExpY">Agrandir ↑</button>
+  </div>
+</footer>
+</div>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(5,4,8,.8);display:none;place-items:center;padding:16px;z-index:40}
+.modal.on{display:grid}
+.mbox{width:min(980px,100%);max-height:92vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.mbox.sm{width:min(540px,100%)}
+.mbox h2{margin:0 0 4px;font:30px Anton,sans-serif;letter-spacing:.4px}
+.mbox .sub{color:var(--mute);margin:0 0 14px}
+.mhead{display:flex;justify-content:space-between;align-items:start;gap:10px}
+.sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.site{display:block;text-align:left;padding:12px;height:auto;line-height:1.35}
+.site b{font:20px Anton,sans-serif;display:block;letter-spacing:.3px}
+.site span{display:block;color:var(--mute);font-weight:400;font-size:12px;margin-top:4px}
+.missions{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.mis{display:block;text-align:left;padding:12px;height:auto;line-height:1.35}
+.mis b{display:block;font:19px Anton,sans-serif;letter-spacing:.3px}
+.mis span{display:block;color:var(--mute);font-weight:400;font-size:12px;margin-top:3px}
+.stars{color:var(--gold);letter-spacing:2px}
+.lbt{width:100%;border-collapse:collapse;font-size:14px}
+.lbt td{padding:6px 8px;border-bottom:1px solid var(--line)}
+.lbt td:last-child{text-align:right;font-family:"Barlow Condensed";font-weight:700}
+.lbt tr.me td{color:var(--gold)}
+.seg{display:flex;gap:4px;margin-bottom:10px}
+.seg button.on{background:var(--hot);border-color:var(--hot)}
+textarea{width:100%;min-height:90px;background:#0e0d12;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px monospace;padding:8px}
+select{font:14px Barlow;background:#0e0d12;color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:34px;padding:0 8px}
+.title{position:fixed;inset:0;z-index:30;display:grid;place-items:center;overflow:auto;background:#0a090d}
+.title[hidden]{display:none}
+.title canvas{position:fixed;inset:0;width:100%;height:100%}
+.tbox{position:relative;width:min(460px,92vw);padding:26px 24px;border-radius:18px;background:rgba(23,21,29,.86);border:1px solid var(--line);backdrop-filter:blur(4px);margin:20px 0}
+.tbox h1{margin:0;font:clamp(46px,9vw,66px)/.95 Anton,sans-serif;letter-spacing:1px}
+.tbox h1 b{color:var(--hot);font-weight:400}
+.tbox .sub{color:var(--mute);margin:8px 0 18px}
+.tbtn{display:grid;width:100%;text-align:left;padding:10px 14px;margin-bottom:8px;min-height:54px;height:auto;line-height:1.3}
+.tbtn b{font:20px Anton,sans-serif;letter-spacing:.4px;font-weight:400}
+.tbtn span{color:var(--mute);font-weight:400;font-size:12.5px}
+.tbtn.hot span{color:#ffe0d0}
+</style>
+<div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
+<div class="title" id="title"><canvas id="tcv"></canvas><div class="tbox" id="tbox"></div></div>
+
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
