@@ -11,13 +11,14 @@ const pick = (S,arr,k) => arr[Math.floor(r32(S,k||1) * arr.length)];
 PE.hash = s => { let h = 2166136261; for(const ch of String(s)){ h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 PE.seedRng = (S,seed) => { S.seed = seed >>> 0; S.rng = [S.seed ^ 0x9E3779B9, (S.seed * 2654435761) >>> 0, (S.seed ^ 0x85EBCA6B) >>> 0]; };
 
-const RULES0 = {noob:1, pat:1, rent:1, dirt:1, pay:1, wear:1, ev:1};
+const RULES0 = {noob:1, pat:1, rent:1, dirt:1, pay:1, wear:1, ev:1, rate:1, ct:1};
 PE.newGame = function(o){
   o = o || {};
   const S = {v:SAVE_V, t:0, money:1500, brand:0, prestiges:0, qId:'cave', mode:'career', w:0, h:0, exp:0,
     items:[], clients:[], workers:[], dirt:[], nextId:1, price:8, spawnAcc:0, satAvg:60,
     staff:{recep:0, clean:0, tech:0, coach:0, cm:0}, ev:{cur:null, warn:null, next:120}, boost:0,
-    stats:{earned:0, served:0, angry:0, prs:0, played:0, arch:{}, bestMin:0}, ach:{}, tut:0, hist:[], incWin:[], franchises:[],
+    stats:{earned:0, served:0, angry:0, prs:0, played:0, arch:{}, bestMin:0, mus:{}, wins:0, ct:0}, ach:{}, tut:0, hist:[], incWin:[], franchises:[],
+    laurels:0, her:{}, qstars:{}, panth:0, prot:[], sxp:{recep:0, clean:0, tech:0, coach:0, cm:0},
     rules:Object.assign({}, RULES0), lastSeen:Date.now()};
   PE.seedRng(S, o.seed != null ? o.seed : (Math.random()*4294967296) >>> 0);
   PE.setupQuarter(S, o.q || 'cave');
@@ -26,11 +27,13 @@ PE.newGame = function(o){
 PE.setupQuarter = function(S, q){
   const Q = PE.Q[q]; S.qId = q; S.w = Q.start[0]; S.h = Q.start[1]; S.exp = 0;
   S.items = []; S.clients = []; S.workers = []; S.dirt = new Array(S.w*S.h).fill(0); S.spawnAcc = 0; S.ev = {cur:null, warn:null, next:120}; S.boost = 0; S.hist = []; S.incWin = [];
-  S._lay = null;
+  S.know = {}; S.subs = 0; S.subAcc = 0; S.ct = []; S.ctWait = 20; S.classT = 60; S.run = {served:0, arch:{}, ct:0, wins:0, satH:0};
+  S._lay = null; S._m = null;
 };
 PE.newScenario = function(o){
   const S = PE.newGame({seed:o.seed, q:o.q}); S.mode = o.mode; S.rules = Object.assign({}, RULES0, o.rules||{});
-  S.money = (o.start && o.start.money) || 1000; S.tut = 99; return S;
+  S.money = (o.start && o.start.money) || 1000; S.tut = 99; S._m = null;
+  for(const k of (o.start && o.start.know) || []) S.know[k] = true; return S;
 };
 
 // ---------- géométrie ----------
@@ -70,21 +73,24 @@ PE.Qd = S => PE.Q[S.qId];
 PE.unlocked = (S,id) => (PE.lastHype(S) >= I[id].unlock || S.unl && S.unl[id]) && !(S.rules.forbid||[]).includes(id);
 PE.lastHype = S => (S._d ? S._d.hype : 0) || 0;
 PE.count = (S,id) => S.items.filter(it => it.id===id).length;
-PE.costOf = (S,id) => Math.round(I[id].cost * Math.pow(1.06, PE.count(S,id)));
+PE.costOf = (S,id) => Math.round(I[id].cost * Math.pow(1.06, PE.count(S,id)) * PE.mods(S).cost);
 PE.upCost = it => it.lvl >= 3 ? Infinity : Math.round(I[it.id].cost * (it.lvl===1 ? 1 : 2));
 PE.repairCost = it => Math.round(I[it.id].cost * .25);
 PE.hireCost = (S,id) => Math.round(PE.S[id].base * Math.pow(2.6, S.staff[id]));
-PE.salary = S => PE.STAFF.reduce((a,s) => a + s.sal * S.staff[s.id] * Math.pow(1.4, Math.max(0, S.staff[s.id]-1)), 0);
-PE.rent = S => PE.Qd(S).rent * S.w * S.h * .005 * (S.rules.rent||1);
+PE.salary = S => PE.STAFF.reduce((a,s) => a + s.sal * S.staff[s.id] * Math.pow(1.4, Math.max(0, S.staff[s.id]-1)), 0) * PE.mods(S).sal;
+PE.rent = S => PE.Qd(S).rent * S.w * S.h * .005 * (S.rules.rent||1) * PE.mods(S).rent;
 PE.expandCost = S => Math.round(500 * Math.pow(1.9, S.exp) * PE.Qd(S).rent);
-PE.priceRef = S => (6 + PE.lastHype(S) * .25) * (PE.Qd(S).pay||1);
+PE.priceRef = S => (6 + PE.lastHype(S) * .25) * (PE.Qd(S).pay||1) * PE.mods(S).price;
 PE.lvMul = it => 1 + .5*((it.lvl||1)-1);
+// la marque rapporte de moins en moins par point (sinon la carrière s'emballe)
+PE.brandPay = S => 1 + .1*Math.pow(S.brand||0, .7);
+PE.brandRate = S => 1 + .06*Math.pow(S.brand||0, .6);
 
 function log(S,msg,kind){ if(S._client) return; (S._log || (S._log = [])).push({msg, kind:kind||'info'}); }
 function fx(S,name,data){ (S._fx || (S._fx = [])).push(Object.assign({name}, data||{})); }
 function ach(S,id){ if(S._client || S.ach[id]) return; S.ach[id] = true; const a = PE.ACH.find(x => x.id===id); if(a){ log(S,`Succès débloqué : ${a.name}`,'ach'); fx(S,'ach'); } }
 function tut(S,k){ const s = PE.TUTO[S.tut]; if(s && s.k===k) S.tut++; }
-PE.log = log; PE.tut = tut;
+PE.log = log; PE.tut = tut; PE.fx = fx; PE.ach = ach; PE.r01 = S => r32(S,1);
 
 // ---------- actions joueur ----------
 PE.canPlace = function(S,id,x,y,ignore){
@@ -153,6 +159,12 @@ PE.doAction = function(S,a){
     case 'hire':    return !!PE.S[a.id] && PE.hire(S,a.id);
     case 'unhire':  return !!PE.S[a.id] && PE.unhire(S,a.id);
     case 'price':   return PE.setPrice(S,a.p);
+    case 'learn':   return !!PE.K[a.id] && PE.learn(S,a.id);
+    case 'her':     return !!PE.H[a.id] && PE.buyHer(S,a.id);
+    case 'ctReroll':return okN(a.k) && PE.ctReroll(S,a.k);
+    case 'compete': return okN(a.i) && typeof a.c==='string' && PE.compete(S,a.i,a.c);
+    case 'unprot':  return okN(a.i) && PE.unprot(S,a.i);
+    case 'invest':  return okN(a.i) && PE.invest(S,a.i);
   }
   return false;
 };
@@ -176,7 +188,8 @@ function chooseArch(S, hype){
   for(const a of PE.ARCH){ if(hype < a.hype) continue; let w = a.w * (1 + Math.min(3, (hype - a.hype)/60));
     if(a.id==='noob') w *= (Q.noob||1) * (S.rules.noob||1) * (ev==='january' ? 3 : 1) / (1 + hype/80);
     if(a.id==='influ') w *= Q.influ||1; if(a.id==='power' || a.id==='bb') w *= Q.power||1; if(a.id==='mamie') w *= Q.cardio||1;
-    if(a.id==='god') w *= Q.god ? 1 : .1;
+    if(a.id==='etud') w *= Q.etud||1; if(a.id==='boxer') w *= Q.boxer||1;
+    if(a.id==='god') w *= Q.god || .1;
     pool.push([a, w]); }
   let tot = pool.reduce((s,p) => s+p[1], 0), r = r32(S,1)*tot; for(const [a,w] of pool){ r -= w; if(r <= 0) return a; } return pool[0][0];
 }
@@ -187,13 +200,14 @@ function program(S, a){
   else p = a.prog();
   const ev = S.ev.cur && S.ev.cur.id;
   if(ev==='monday') p = p.map(m => r32(S,1) < .5 ? 'chest' : m);
-  if(ev==='summer') p.unshift('cardio');
+  if(ev==='summer' || ev==='heat') p.unshift('cardio');
   return p;
 }
 function spawn(S, hype, force){
   const a = force ? PE.A[force] : chooseArch(S, hype);
-  S.clients.push({id:S.nextId++, a:a.id, x:-0.6, y:S.h-2, st:'in', prog:program(S,a), step:0, sat:60, pat:a.pat*1.25*(S.rules.pat||1), patMax:a.pat*1.25*(S.rules.pat||1), t:0, item:0, path:null, tgt:-1, think:'', thinkT:0, emo:'', emoT:0, paid:0, locker:false});
-  S.stats.arch[a.id] = (S.stats.arch[a.id]||0) + 1;
+  const pat = a.pat*1.25*(S.rules.pat||1)*PE.mods(S).pat*(S.ev.cur && S.ev.cur.id==='heat' && !S.items.some(it => I[it.id].fount) ? .7 : 1);
+  S.clients.push({id:S.nextId++, a:a.id, x:-0.6, y:S.h-2, st:'in', prog:program(S,a), step:0, sat:60, pat, patMax:pat, t:0, item:0, path:null, tgt:-1, think:'', thinkT:0, emo:'', emoT:0, paid:0, locker:false});
+  S.stats.arch[a.id] = (S.stats.arch[a.id]||0) + 1; S.run.arch[a.id] = (S.run.arch[a.id]||0) + 1;
   if(a.id==='calf') ach(S,'calf'); if(a.id==='god') ach(S,'god');
   if(S.stats.served===0) tut(S,'client');
 }
@@ -214,7 +228,7 @@ function walk(S,c,dt){
     [nx,ny] = PE.xy(S,best); }
   const sp = 2.3 / Math.pow(c.a ? PE.A[c.a].size : 1, .35), dx = nx - c.x, dy = ny - c.y, dd = Math.hypot(dx,dy);
   if(dd <= sp*dt){ c.x = nx; c.y = ny; } else { c.x += dx/dd*sp*dt; c.y += dy/dd*sp*dt; }
-  if(c.a && r32(S,2) < dt*.5) S.dirt[ci] = Math.min(100, S.dirt[ci] + .25*(S.rules.dirt||1));
+  if(c.a && r32(S,2) < dt*.5) S.dirt[ci] = Math.min(100, S.dirt[ci] + .25*(S.rules.dirt||1)*PE.mods(S).dirt);
   return false;
 }
 function usable(S,it,c,ev){ const def = I[it.id], a = PE.A[c.a]; if(def.cat!=='mach' || it.broken) return false; if(ev==='outage' && def.power) return false;
@@ -230,12 +244,17 @@ function seek(S,c,ev){
   c.item = it.uid; if(!it.q.includes(c.id)) it.q.push(c.id); goTo(S,c,L.spots[it.uid]); c.st = 'go';
 }
 function afterTraining(S,c){
-  const L = lay(S), sh = S.items.find(it => I[it.id].shower && L.spots[it.uid] >= 0), bar = S.items.find(it => I[it.id].bar && L.spots[it.uid] >= 0);
+  const L = lay(S), find = k => S.items.find(it => I[it.id][k] && L.spots[it.uid] >= 0), water = S.ev.cur && S.ev.cur.id==='water';
+  const sh = !water && find('shower'), sa = !water && find('sauna'), bar = find('bar'), shop = find('shop'), pb = find('pbox');
   if(sh && !c.showered){ c.showered = true; c.st = 'shower'; goTo(S,c,L.spots[sh.uid]); c.t = 2; return; }
+  if(sa && !c.sauna){ c.sauna = true; c.st = 'sauna'; goTo(S,c,L.spots[sa.uid]); c.t = 3; return; }
+  if(pb && !c.pbox && PE.A[c.a].pay >= 2 && r32(S,1) < .5){ c.pbox = true; c.st = 'pbox'; goTo(S,c,L.spots[pb.uid]); c.t = 4; return; }
   if(bar && !c.barDone && r32(S,1) < .45){ c.barDone = true; c.st = 'bar'; goTo(S,c,L.spots[bar.uid]); c.t = 1.5; return; }
+  if(shop && !c.shopDone && r32(S,1) < .33){ c.shopDone = true; c.st = 'shop'; goTo(S,c,L.spots[shop.uid]); c.t = 1.2; return; }
   leave(S,c, c.sat >= 75 ? pick(S,['Super séance !','Je reviens demain.','Meilleure salle du quartier.']) : c.sat < 40 ? pick(S,['Plus jamais.','Quelle galère…','Trop de monde.']) : '');
 }
 function earn(S,amount){ S.money += amount; S.stats.earned += amount; S.incWin.push([S.t, amount]); }
+PE.earn = earn;
 
 PE.vip = function(S,o){ if(!o || !PE.A[o.a]) return; spawn(S, 0, o.a); earn(S, +o.bonus||0); S.vipHype = (+o.hype||0); S.vipT = 60; fx(S,'cash'); };
 // ---------- événements ----------
@@ -243,8 +262,11 @@ function startEvent(S){ const pool = []; for(const e of PE.EVENTS){ for(let k=0;
 function beginEvent(S,id){
   const e = PE.EV[id]; S.ev.cur = {id, t:e.dur};
   if(id==='squat'){ const busy = S.items.filter(it => it.user && I[it.id].cat==='mach'); if(busy.length){ const it = pick(S,busy); it.squat = 25; const c = S.clients.find(c => c.id===it.user); if(c) say(S,c,'*scrolle sur son téléphone*','📱'); log(S,`Un squatteur bloque : ${I[it.id].name}. Clique sur la machine pour l’éjecter !`,'warn'); } }
-  if(id==='influ'){ const ok = S.items.some(it => I[it.id].mirror) && avgDirt(S) < 20; if(ok){ S.boost = 120; log(S,'La star adore ta salle : Hype ×1,5 pendant 2 min !','good'); fx(S,'cash'); } else log(S,'La star est passée… et repartie (pas de miroir ou salle sale).','bad'); }
-  if(id==='comp'){ const ok = S.items.some(it => it.id==='rack' && !it.broken) && S.items.some(it => it.id==='dead' && !it.broken); if(ok){ const g = Math.round(300 + PE.lastHype(S)*20); earn(S,g); log(S,`Compétition organisée chez toi : +${PE.fmt(g)} € !`,'good'); fx(S,'cash'); } else log(S,'Pas de compétition : il faut un rack et une plateforme deadlift.','warn'); }
+  const em = PE.mods(S).ev;
+  if(id==='hygiene'){ const dd = avgDirt(S); if(dd < 8){ const g = Math.round((1000 + PE.lastHype(S)*30)*em); earn(S,g); S.boost = Math.max(S.boost, 60); log(S,`Inspection réussie : +${PE.fmt(g)} € et Hype ×1,5 pendant 1 min !`,'good'); fx(S,'cash'); }
+    else { const f = Math.round(Math.min(Math.max(0,S.money)*.08, 2000 + PE.lastHype(S)*40)); S.money -= f; log(S,`Inspection : salle sale, amende de ${PE.fmt(f)} €`,'bad'); } }
+  if(id==='influ'){ const ok = S.items.some(it => I[it.id].mirror) && avgDirt(S) < 20; if(ok){ S.boost = 120*em; log(S,'La star adore ta salle : Hype ×1,5 pendant 2 min !','good'); fx(S,'cash'); } else log(S,'La star est passée… et repartie (pas de miroir ou salle sale).','bad'); }
+  if(id==='comp'){ const ok = S.items.some(it => it.id==='rack' && !it.broken) && S.items.some(it => it.id==='dead' && !it.broken); if(ok){ const g = Math.round((300 + PE.lastHype(S)*20)*em); earn(S,g); log(S,`Compétition organisée chez toi : +${PE.fmt(g)} € !`,'good'); fx(S,'cash'); } else log(S,'Pas de compétition : il faut un rack et une plateforme deadlift.','warn'); }
   fx(S,'alarm'); log(S,`Événement : ${e.name} — ${e.desc}`,'warn');
 }
 const avgDirt = S => S.dirt.length ? S.dirt.reduce((a,b) => a+b, 0) / S.dirt.length : 0;
@@ -260,9 +282,12 @@ PE.tick = function(S){
 
   // Hype
   const desk = S.items.find(it => I[it.id].desk);
-  let hm = 0, hz = 0; const seen = {}; for(const it of S.items){ const def = I[it.id]; if(it.broken){ d.broken++; continue; } const k = seen[it.id] = (seen[it.id]||0) + 1; const h = def.hype * PE.lvMul(it) * Math.pow(.8, k-1); if(def.cat==='mach') hm += h; else hz += h; } // la variété compte : chaque copie rapporte 20 % de moins
-  const hc = S.staff.cm*10, hr = (S.satAvg - 55)*.3, hd = -d.dirt*.35*(Q.clean||1), hq = -Math.min(25, S.clients.filter(c => c.st==='wait').length*.8);
-  let hype = desk ? Math.max(0, hm + hz + hc + hr + hd + hq) : 0;
+  const M = PE.mods(S), prem = PE.kn(S,'k_premium');
+  let hm = 0, hz = 0; const seen = {}; for(const it of S.items){ const def = I[it.id]; if(it.broken){ d.broken++; continue; } const k = seen[it.id] = (seen[it.id]||0) + 1; const h = def.hype * PE.lvMul(it) * (prem && it.lvl >= 3 ? 1.5 : 1) * Math.pow(.75, k-1); if(def.cat==='mach') hm += h; else hz += h; } // la variété compte : chaque copie rapporte 25 % de moins
+  if(S.items.some(it => I[it.id].trophy)) hz += Math.min(40, (S.stats.wins||0)*2);
+  const hc = S.staff.cm*10*PE.staffEff(S,'cm') + (PE.kn(S,'k_social') ? 10 : 0) + (PE.kn(S,'k_media') ? Math.min(60, 3*S.prot.reduce((a,p) => a + PE.protLvl(p), 0)) : 0);
+  const hr = (S.satAvg - 55)*.3, hd = -d.dirt*.35*(Q.clean||1), hq = -Math.min(25, S.clients.filter(c => c.st==='wait').length*.8) * (PE.kn(S,'k_queue') ? .5 : 1);
+  let hype = desk ? Math.max(0, (hm + hz + hc)*M.hype + hr + hd + hq) : 0;
   if(S.vipT > 0){ S.vipT -= dt; hype += S.vipHype||0; }
   if(S.boost > 0) hype *= 1.5; if(S.flyers > 0) hype *= .6;
   d.hype = hype; d.parts = {mach:hm, zone:hz, cm:hc, rep:hr, dirt:hd, queue:hq};
@@ -274,17 +299,20 @@ PE.tick = function(S){
     else if(!S.ev.cur){ S.ev.next -= dt*(S.rules.ev||1); if(S.ev.next <= 0){ S.ev.next = rnd(S,100,200,0); if(desk) startEvent(S); } }
     if(S.ev.cur){ S.ev.cur.t -= dt; if(S.ev.cur.t <= 0) S.ev.cur = null; }
     // arrivées
-    const nm = S.items.filter(it => I[it.id].cat==='mach').length, cap = 4 + nm*2.5;
+    const nm = S.items.filter(it => I[it.id].cat==='mach').length, cap = (4 + nm*2.5) * M.cap;
     const pf = Math.max(.04, Math.min(2.2, Math.exp(-1.3*(S.price/PE.priceRef(S) - 1))));
-    const rate = desk && L.spots[desk.uid] >= 0 && nm ? (.12 + hype/110) * pf * (1 + S.brand*.03) : 0;
+    const evR = ev==='opendoor' ? 2 : ev==='rival' && hype < 80 ? .7 : 1;
+    const rate = desk && L.spots[desk.uid] >= 0 && nm ? (.12 + hype/110) * pf * PE.brandRate(S) * M.rate * evR * (1 + S.subs*.003) : 0;
     d.rate = rate*60; d.pf = pf; d.cap = cap;
     S.spawnAcc += rate*dt; if(S.spawnAcc >= 1){ S.spawnAcc -= 1; if(S.clients.length < cap) spawn(S, hype); }
   }
 
   // clients
   const fount = S.items.some(it => I[it.id].fount);
-  const deskSpot = desk ? L.spots[desk.uid] : -1, deskSpeed = 1 + S.staff.recep;
-  const payMul = (PE.Qd(S).pay||1) * (S.rules.pay||1) * (1 + S.staff.coach*.15) * (1 + S.brand*.05);
+  const deskSpot = desk ? L.spots[desk.uid] : -1, deskSpeed = 1 + S.staff.recep*PE.staffEff(S,'recep');
+  const payMul = (PE.Qd(S).pay||1) * (S.rules.pay||1) * (1 + S.staff.coach*.15*PE.staffEff(S,'coach')) * PE.brandPay(S) * M.pay;
+  const heavyK = PE.kn(S,'k_heavy'), chalk = S.items.some(it => I[it.id].chalk), xfitOk = S.items.some(it => I[it.id].xfit), ringOk = S.items.some(it => I[it.id].ring);
+  const payOf = a => a.pay * payMul * (heavyK && (a.id==='power' || a.id==='bb' || a.id==='pro') ? 1.2 : 1);
   for(const c of S.clients.slice()){
     const a = PE.A[c.a];
     c.thinkT -= dt; c.emoT -= dt;
@@ -292,7 +320,10 @@ PE.tick = function(S){
     switch(c.st){
       case 'in': if(deskSpot < 0){ leave(S,c,'Pas d’accueil ?!'); break; } goTo(S,c,deskSpot); c.st = 'desk'; break;
       case 'desk': if(!desk || deskSpot < 0){ leave(S,c,'Je ne trouve pas l’accueil.'); break; } if(walk(S,c,dt)){ if(!desk.q.includes(c.id)) desk.q.push(c.id); if(desk.q[0]===c.id){ c.t += dt*deskSpeed; if(c.t >= 2.2){ c.t = 0; desk.q.shift();
-            const fee = S.price * a.pay * payMul; earn(S, fee); c.paid = fee; S.stats.served++; if(S.stats.served >= 100) ach(S,'c100'); if(S.stats.served >= 1000) ach(S,'c1000');
+            const fee = S.price * payOf(a) * (ev==='opendoor' ? .5 : 1); earn(S, fee); c.paid = fee; S.stats.served++; S.run.served++;
+            if(a.xfit && !xfitOk){ c.sat -= 15; say(S,c,'Pas de kettlebells ? Sérieux ?','😒'); }
+            if(a.ring && !ringOk){ c.sat -= 15; say(S,c,'Une salle de boxe sans ring…','😒'); }
+            if(chalk && (a.heavy || a.id==='bb')) c.sat += 5; if(S.stats.served >= 100) ach(S,'c100'); if(S.stats.served >= 1000) ach(S,'c1000');
             const lk = S.items.find(it => I[it.id].locker && L.spots[it.uid] >= 0);
             if(lk){ c.st = 'locker'; goTo(S,c,L.spots[lk.uid]); c.t = 1.5; } else { c.sat -= 10; say(S,c,'Pas de vestiaires ? Je me change où ?','😒'); c.st = 'seek'; }
             if(a.mirror && !S.items.some(it => I[it.id].mirror)){ c.sat -= 20; say(S,c,'Aucun miroir pour ma story…','😒'); }
@@ -310,17 +341,20 @@ PE.tick = function(S){
         break; }
       case 'train': { const it = PE.find(S,c.item); if(!it){ c.st = 'seek'; break; } d.training++;
         if(it.squat > 0) break;
-        c.t -= dt; const sp = L.spots[it.uid]; if(sp >= 0) S.dirt[sp] = Math.min(100, S.dirt[sp] + dt*.3*(S.rules.dirt||1)*a.size);
+        c.t -= dt; const sp = L.spots[it.uid]; if(sp >= 0) S.dirt[sp] = Math.min(100, S.dirt[sp] + dt*.3*(S.rules.dirt||1)*a.size*M.dirt);
         if(I[it.id].noise){ for(const o of S.clients) if(o.a==='noob' && o.st==='train' && Math.hypot(o.x-c.x,o.y-c.y) < 2.5){ o.sat -= dt*2; } }
-        if(c.t <= 0){ it.user = 0; c.item = 0; c.step++; c.pat = Math.min(c.patMax, c.pat + c.patMax*.3);
-          c.sat += I[it.id].comfort * PE.lvMul(it) * 3 + (a.heavy && I[it.id].heavy ? 4 : 0);
-          it.wear += rnd(S,1.5,3.6)*(S.rules.wear||1)*(it.lvl===3?.6:1); if(it.wear >= 100){ it.wear = 100; it.broken = true; freeUsers(S,it); log(S,`Panne : ${I[it.id].name}. Clique dessus pour réparer.`,'warn'); fx(S,'break'); }
-          if(r32(S,1) < .04){ say(S,c,'NOUVEAU RECORD !','💪'); S.stats.prs++; ach(S,'pr'); earn(S, S.price*.5); fx(S,'pr'); }
+        if(c.t <= 0){ it.user = 0; c.item = 0; const mu = c.prog[c.step]; if(mu) S.stats.mus[mu] = (S.stats.mus[mu]||0) + 1; c.step++; c.pat = Math.min(c.patMax, c.pat + c.patMax*.3);
+          c.sat += I[it.id].comfort * PE.lvMul(it) * 3 * (PE.kn(S,'k_cardio') && I[it.id].mus.includes('cardio') ? 1.5 : 1) + (a.heavy && I[it.id].heavy ? 4 : 0) + (a.ring && I[it.id].ring ? 6 : 0) + (a.xfit && I[it.id].xfit ? 4 : 0);
+          it.wear += rnd(S,1.5,3.6)*(S.rules.wear||1)*(it.lvl===3?.6:1)*M.wear; if(it.wear >= 100){ it.wear = 100; it.broken = true; freeUsers(S,it); log(S,`Panne : ${I[it.id].name}. Clique dessus pour réparer.`,'warn'); fx(S,'break'); }
+          if(r32(S,1) < .04){ say(S,c,'NOUVEAU RECORD !','💪'); S.stats.prs++; ach(S,'pr'); earn(S, S.price*.5); fx(S,'pr'); PE.onPR(S,c); }
           else if(r32(S,1) < .15) say(S,c,pick(S,a.think));
           c.st = 'seek'; }
         break; }
       case 'shower': if(walk(S,c,dt)){ c.t -= dt; if(c.t <= 0){ c.sat += 8; afterTraining(S,c); } } break;
-      case 'bar': if(walk(S,c,dt)){ c.t -= dt; if(c.t <= 0){ const g = 4*a.pay*payMul; earn(S,g); say(S,c,'Un shaker vanille, svp.','🥤'); afterTraining(S,c); } } break;
+      case 'bar': if(walk(S,c,dt)){ c.t -= dt; if(c.t <= 0){ const g = 4*payOf(a)*M.nutri; earn(S,g); say(S,c,'Un shaker vanille, svp.','🥤'); afterTraining(S,c); } } break;
+      case 'sauna': if(walk(S,c,dt)){ c.t -= dt; if(c.t <= 0){ c.sat += 12; earn(S, 5*payOf(a)*M.nutri); if(r32(S,1) < .3) say(S,c,'Ahhh… le sauna.','♨️'); afterTraining(S,c); } } break;
+      case 'shop': if(walk(S,c,dt)){ c.t -= dt; if(c.t <= 0){ earn(S, 5*payOf(a)*M.nutri); say(S,c,pick(S,['Un pot de whey.','Créatine, taille XL.','Ce t-shirt est trop beau.']),'🛍️'); afterTraining(S,c); } } break;
+      case 'pbox': if(walk(S,c,dt)){ c.t -= dt; if(c.t <= 0){ earn(S, 12*payOf(a)); c.sat += 6; say(S,c,'Séance privée, coach !','🏋️'); afterTraining(S,c); } } break;
       case 'out': if(walk(S,c,dt)) c.st = 'exit'; break;
       case 'exit': c.x -= dt*2.2; if(c.x < -.8) finish(S,c); break;
     }
@@ -329,7 +363,7 @@ PE.tick = function(S){
   function finish(S,c){
     S.clients.splice(S.clients.indexOf(c),1);
     for(const it of S.items){ if(it.q.length) it.q = it.q.filter(x => x!==c.id); if(it.user===c.id) it.user = 0; }
-    S.satAvg = S.satAvg*.9 + c.sat*.1;
+    S.satAvg = S.satAvg*.9 + c.sat*.1; PE.onLeave(S,c);
     if(c.sat >= 80){ earn(S, c.paid*.15); }
     if(c.sat < 25){ S.stats.angry++; ach(S,'angry'); }
   }
@@ -338,20 +372,21 @@ PE.tick = function(S){
   if(auth){
     for(const w of S.workers){ w.t -= dt;
       if(w.k==='clean'){ if(w.tgt < 0 || S.dirt[w.tgt] < 2){ let best = -1, bv = 3; for(let i=0;i<S.dirt.length;i++){ if(S.dirt[i] > bv && L.reach[i] >= 0 && !S.workers.some(o => o!==w && o.tgt===i)){ bv = S.dirt[i]; best = i; } } w.tgt = best; w.path = null; }
-        if(w.tgt >= 0 && walk(S,w,dt)) S.dirt[w.tgt] = Math.max(0, S.dirt[w.tgt] - 12*dt); }
+        if(w.tgt >= 0 && walk(S,w,dt)) S.dirt[w.tgt] = Math.max(0, S.dirt[w.tgt] - 12*dt*PE.staffEff(S,'clean')); }
       if(w.k==='tech'){ const b = S.items.find(it => it.broken && L.spots[it.uid] >= 0 && !S.workers.some(o => o!==w && o.fix===it.uid)) ;
-        if(w.fix){ const it = PE.find(S,w.fix); if(!it || !it.broken){ w.fix = 0; } else if(walk(S,w,dt)){ w.rt = (w.rt||0) + dt; if(w.rt >= Math.max(3, 12-S.staff.tech*3)){ it.broken = false; it.wear = 0; w.fix = 0; w.rt = 0; log(S,`Le technicien a réparé : ${I[it.id].name}`,'info'); } } }
+        if(w.fix){ const it = PE.find(S,w.fix); if(!it || !it.broken){ w.fix = 0; } else if(walk(S,w,dt)){ w.rt = (w.rt||0) + dt; if(w.rt >= Math.max(3, 12-S.staff.tech*3)/PE.staffEff(S,'tech')){ it.broken = false; it.wear = 0; w.fix = 0; w.rt = 0; log(S,`Le technicien a réparé : ${I[it.id].name}`,'info'); } } }
         else if(b){ w.fix = b.uid; w.tgt = L.spots[b.uid]; w.rt = 0; }
         else { const it = S.items.find(it => it.wear > 85 && !it.broken && !it.user); if(it && S.staff.tech >= 2) it.wear = 0; if(w.tgt < 0 || walk(S,w,dt)) w.tgt = -1; } }
       if(w.k==='coach'){ if(w.tgt < 0 || walk(S,w,dt)){ if(w.t <= 0){ const ms = S.items.filter(it => I[it.id].cat==='mach' && L.spots[it.uid] >= 0); w.tgt = ms.length ? L.spots[pick(S,ms).uid] : -1; w.t = rnd(S,4,9); } } }
     }
   }
 
+  if(auth) PE.metaTick(S,dt,d,L);
   // aération : la saleté retombe très lentement
   for(let i=0;i<S.dirt.length;i++) if(S.dirt[i] > 0) S.dirt[i] = Math.max(0, S.dirt[i] - dt*.03);
   // argent
   S.money -= (d.rent + d.sal) * dt;
-  const fr = S.franchises.reduce((a,f) => a + f.inc, 0)/60; if(fr){ earn(S, fr*dt); }
+  const fr = PE.frTotal(S)/60; if(fr && auth){ earn(S, fr*dt); }
   while(S.incWin.length && S.incWin[0][0] < S.t-60) S.incWin.shift();
   d.gross = S.incWin.reduce((a,x) => a + x[1], 0);
   d.perMin = d.gross - (d.rent + d.sal)*60;
@@ -387,16 +422,19 @@ PE.newMission = function(id){ const M = PE.MISSIONS.find(x => x.id===id); const 
 // ---------- prestige, score ----------
 PE.score = S => Math.round(S.money + S.items.reduce((a,it) => a + it.paid*.5, 0));
 PE.valuation = S => PE.score(S) + S.franchises.reduce((a,f) => a + f.inc*20, 0);
-PE.prestigeNeed = S => ({hype:110 + S.prestiges*40, money:30000 * (1 + S.prestiges)});
+PE.prestigeNeed = S => ({hype:150 + Math.min(12, S.prestiges)*25, money:Math.round(200000 * Math.pow(1.65, S.prestiges))});
 PE.prestigeReady = S => S.mode==='career' && PE.lastHype(S) >= PE.prestigeNeed(S).hype && S.money >= PE.prestigeNeed(S).money;
-PE.brandFor = S => Math.floor(Math.sqrt(Math.max(0, PE.score(S))/8000));
+PE.brandFor = S => Math.max(1, Math.floor(3*Math.log10(Math.max(20000, PE.score(S))/20000)));
 PE.prestige = function(S,q){
   if(!PE.prestigeReady(S)) return false; const Q = PE.Q[q], gain = PE.brandFor(S); if(S.brand + gain < Q.req) return false;
   const avg = S.hist.length ? S.hist.reduce((a,b) => a+b,0)/S.hist.length : 0;
-  S.franchises.push({q:S.qId, inc:Math.max(0, Math.round(avg*.3))});
+  S.franchises.push({q:S.qId, inc:Math.max(0, Math.round(avg*.3)), lvl:0});
+  const lau = 2 + gain + PE.tier(S);
   S.brand += gain; S.prestiges++; ach(S,'prest'); if(q==='olymp') ach(S,'olymp');
-  S.money = 1000 + S.brand*150; S.staff = {recep:0, clean:0, tech:0, coach:0, cm:0}; S.satAvg = 60;
-  PE.setupQuarter(S, q); PE.touch(S); log(S,`Nouvelle salle : ${Q.name}. +${gain} de réputation de marque (+${S.brand*5} % sur les prix). L’ancienne devient une franchise.`,'ach'); fx(S,'ach');
+  if(q==='panth'){ S.panth = (S.panth||0) + 1; ach(S,'panth'); if(S.panth >= 5) ach(S,'panth5'); }
+  S.money = 1000 + S.brand*150 + 2500*PE.her(S,'h_start'); S.staff = {recep:0, clean:0, tech:0, coach:0, cm:0}; S.satAvg = 60; PE.staffStart(S);
+  PE.setupQuarter(S, q); PE.touch(S); log(S,`Nouvelle salle : ${Q.name}${q==='panth'?` (rang ${S.panth})`:''}. +${gain} de réputation de marque. Bonus de marque : +${Math.round((PE.brandPay(S)-1)*100)} % sur les prix. L’ancienne devient une franchise.`,'ach'); fx(S,'ach');
+  PE.laurel(S, lau, '(nouvelle salle)');
   return true;
 };
 
@@ -405,7 +443,7 @@ PE.offline = function(S, now){
   const away = Math.max(0, (now - (S.lastSeen||now))/1000); S.lastSeen = now;
   if(away < 60 || S.mode!=='career') return null;
   const t = Math.min(away, 8*3600), avg = S.hist.length ? S.hist.reduce((a,b) => a+b,0)/S.hist.length : 0;
-  const money = Math.max(0, avg/60)*t*.5 + S.franchises.reduce((a,f) => a+f.inc,0)/60*t;
+  const money = Math.max(0, avg/60)*t*PE.mods(S).off + PE.frTotal(S)/60*t;
   S.money += money; S.stats.earned += money;
   return {away, t, money, visits:Math.floor(t/60*Math.max(0,(S._d&&S._d.rate)||0)*.5), prs:Math.floor(t/900*Math.random()*3)};
 };
@@ -416,18 +454,22 @@ PE.deserialize = function(str){ const o = JSON.parse(str); if(!o || !Array.isArr
   const S = PE.newGame(); Object.assign(S, o); S.clients = []; S.items = S.items.filter(it => I[it.id]); S.staff = Object.assign({recep:0,clean:0,tech:0,coach:0,cm:0}, o.staff);
   S.stats = Object.assign(PE.newGame().stats, o.stats); S.rules = Object.assign({}, RULES0, o.rules||{}); if(!o.rng) PE.seedRng(S,(Math.random()*4294967296)>>>0);
   if(!Array.isArray(S.dirt) || S.dirt.length !== S.w*S.h) S.dirt = new Array(S.w*S.h).fill(0);
-  S.workers = []; syncWorkers(S); PE.touch(S); return S; };
+  S.know = Object.assign({}, o.know); S.her = Object.assign({}, o.her); S.qstars = Object.assign({}, o.qstars); S.sxp = Object.assign({recep:0,clean:0,tech:0,coach:0,cm:0}, o.sxp);
+  S.run = Object.assign({served:0, arch:{}, ct:0, wins:0, satH:0}, o.run); S.prot = Array.isArray(o.prot) ? o.prot : []; S.ct = Array.isArray(o.ct) ? o.ct : []; S.franchises = (S.franchises||[]).map(f => Object.assign({lvl:0}, f));
+  S.workers = []; syncWorkers(S); PE.touch(S); S._m = null; return S; };
 
 // ---------- réseau : état compact ----------
-const IID = PE.ITEMS.map(x => x.id), AID = PE.ARCH.map(a => a.id), ST = ['in','desk','locker','seek','go','wait','train','shower','bar','out','exit'];
-PE.packHead = S => ({cap:Math.round((S._d&&S._d.cap)||0), pm:Math.round((S._d&&S._d.perMin)||0), rate:+(((S._d&&S._d.rate)||0).toFixed(1)), t:S.t, money:Math.round(S.money), brand:S.brand, qId:S.qId, w:S.w, h:S.h, exp:S.exp, price:S.price, staff:S.staff, ev:S.ev, boost:S.boost, flyers:S.flyers||0, satAvg:S.satAvg, stats:{earned:S.stats.earned, served:S.stats.served}, mode:S.mode, rules:S.rules, nextId:S.nextId});
+const IID = PE.ITEMS.map(x => x.id), AID = PE.ARCH.map(a => a.id), ST = ['in','desk','locker','seek','go','wait','train','shower','bar','out','exit','sauna','shop','pbox'];
+PE.packHead = S => ({cap:Math.round((S._d&&S._d.cap)||0), pm:Math.round((S._d&&S._d.perMin)||0), rate:+(((S._d&&S._d.rate)||0).toFixed(1)), t:S.t, money:Math.round(S.money), brand:S.brand, qId:S.qId, w:S.w, h:S.h, exp:S.exp, price:S.price, staff:S.staff, ev:S.ev, boost:S.boost, flyers:S.flyers||0, satAvg:S.satAvg, stats:{earned:S.stats.earned, served:S.stats.served, wins:S.stats.wins, ct:S.stats.ct}, mode:S.mode, rules:S.rules, nextId:S.nextId,
+  know:S.know, her:S.her, laurels:S.laurels, subs:S.subs, ct:S.ct, prot:S.prot, sxp:S.sxp, qstars:S.qstars, panth:S.panth, run:S.run, franchises:S.franchises, prestiges:S.prestiges});
 PE.packItems = S => S.items.map(it => [it.uid, IID.indexOf(it.id), it.x, it.y, it.lvl, Math.round(it.wear), it.broken?1:0, it.squat>0?1:0, it.user]);
 PE.packClients = (S,from,to) => S.clients.slice(from,to).map(c => [c.id, AID.indexOf(c.a), Math.round(c.x*10), Math.round(c.y*10), ST.indexOf(c.st), Math.round(c.sat), c.item, c.emoT>0?c.emo:'', c.thinkT>0?String(c.think).slice(0,40):'']);
 PE.packWorkers = S => S.workers.map(w => [w.k, Math.round(w.x*10), Math.round(w.y*10)]);
 PE.packDirt = S => S.dirt.map(v => Math.round(v));
 PE.unpackHead = function(S,h){ if(!h || !PE.Q[h.qId]) return false; const W = h.w|0, H = h.h|0; if(W<4||H<4||W>30||H>20) return false;
   if(W!==S.w || H!==S.h){ S.w = W; S.h = H; S.dirt = new Array(W*H).fill(0); PE.touch(S); }
-  for(const k of ['t','money','brand','qId','exp','price','ev','boost','flyers','satAvg','mode','nextId']) if(h[k] !== undefined) S[k] = h[k];
+  for(const k of ['t','money','brand','qId','exp','price','ev','boost','flyers','satAvg','mode','nextId','know','her','laurels','subs','ct','prot','sxp','qstars','panth','run','franchises','prestiges']) if(h[k] !== undefined) S[k] = h[k];
+  S._m = null;
   S.staff = Object.assign({recep:0,clean:0,tech:0,coach:0,cm:0}, h.staff); S.rules = Object.assign({}, RULES0, h.rules||{}); Object.assign(S.stats, h.stats||{}); S._remote = {cap:+h.cap||0, pm:+h.pm||0, rate:+h.rate||0}; return true; };
 PE.unpackItems = function(S,arr){ if(!Array.isArray(arr)) return; const prev = new Map(S.items.map(it => [it.uid, it]));
   S.items = arr.filter(a => Array.isArray(a) && IID[a[1]]).slice(0,400).map(a => Object.assign(prev.get(a[0]) || {q:[], paid:I[IID[a[1]]].cost}, {uid:a[0]|0, id:IID[a[1]], x:a[2]|0, y:a[3]|0, lvl:Math.min(3,Math.max(1,a[4]|0)), wear:+a[5]||0, broken:!!a[6], squat:a[7]?1:0, user:a[8]|0}));

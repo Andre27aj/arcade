@@ -26,8 +26,8 @@ function buildBar(){
 }
 function refreshBar(){
   if(!S) return;
-  $('items').querySelectorAll('.item').forEach(el => { const id = el.dataset.b, def = I[id], ok = PE.unlocked(S,id), c = PE.costOf(S,id), forb = (S.rules.forbid||[]).includes(id), full = def.max && PE.count(S,id) >= def.max;
-    el.classList.toggle('lock', !ok || full); el.classList.toggle('on', V.build===id && V.tool==='build');
+  $('items').querySelectorAll('.item').forEach(el => { const id = el.dataset.b, def = I[id], ok = PE.unlocked(S,id), c = PE.costOf(S,id), forb = (S.rules.forbid||[]).includes(id), full = !!def.max && PE.count(S,id) >= def.max;
+    el.classList.toggle('lock', !ok || full); el.classList.toggle('on', !!(V.build===id && V.tool==='build'));
     const e = el.querySelector('.c'); e.textContent = forb ? '⛔ interdit' : full ? 'déjà posé' : ok ? F(c)+' €' : `🔒 Hype ${def.unlock}`; e.style.color = ok && S.money < c ? '#a59fb2' : ''; });
   $('tSell').classList.toggle('on', V.tool==='sell'); $('tMove').classList.toggle('on', !!V.moving);
   const Q = PE.Qd(S), ec = PE.expandCost(S);
@@ -107,7 +107,7 @@ $('tutoX').onclick = () => { S.tutSkip = true; };
 // ---------- onglets & actions ----------
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if(!b) return; V.tab = b.dataset.tab;
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x===b)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id==='p-'+V.tab)); renderPanes(true); });
-for(const id of ['insp','p-gym','p-staff','p-clients','p-quarter','p-stats','mbox','tbox']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-act]'); if(!b || b.disabled) return; PE.audio.init(); doAct(b.dataset.act, b.dataset.arg, b); });
+for(const id of ['insp','p-gym','p-staff','p-clients','p-know','p-quarter','p-stats','mbox','tbox','mhud']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-act]'); if(!b || b.disabled) return; PE.audio.init(); doAct(b.dataset.act, b.dataset.arg, b); });
 document.addEventListener('input', e => { if(e.target.id==='priceR'){ act({a:'price', p:+e.target.value}); } });
 $('modal').addEventListener('click', e => { if(e.target.id==='modal' && !V.halt) closeModal(); });
 $('bMenu').onclick = () => menuModal();
@@ -136,6 +136,9 @@ function doAct(a, arg, el){
     mLeave:async () => { await N().leave(); closeModal(); PE.main.load('career'); title(); },
     claim:() => N().claim(arg), atk:() => { const [peer, k] = String(arg).split('|'); N().attack(peer, k); },
     lb:() => { V.lbTab = arg; boardModal(true); },
+    learn:() => act({a:'learn', id:arg}), her:() => { act({a:'her', id:arg}); herModal(); }, herModal:() => herModal(),
+    ctReroll:() => act({a:'ctReroll', k:+arg}), invest:() => act({a:'invest', i:+arg}), unprot:() => act({a:'unprot', i:+arg}),
+    compete:() => { const [i, c] = String(arg).split('|'); act({a:'compete', i:+i, c}); },
   }[a]; if(r){ r(); renderPanes(true); refreshBar(); }
 }
 
@@ -155,7 +158,7 @@ function sync(a, b){
     sync(x, y); }
   for(let i = an.length - 1; i >= bn.length; i--) a.removeChild(an[i]);
 }
-function renderPanes(force){ if(!S) return; const t = performance.now(); if(!force && t-lastPane < 300) return; lastPane = t; inspector(); ({gym, staff, clients, quarter, stats})[V.tab](); }
+function renderPanes(force){ if(!S) return; const t = performance.now(); if(!force && t-lastPane < 300) return; lastPane = t; inspector(); ({gym, staff, clients, know, quarter, stats})[V.tab](); }
 const kv = rows => `<div class="kv">${rows.map(([k,v]) => `<span>${k}</span><span class="num">${v}</span>`).join('')}</div>`;
 const bar = (f,col) => `<div class="bar"><i style="width:${Math.max(0,Math.min(100,f*100))}%;background:${col}"></i></div>`;
 function inspector(){
@@ -163,7 +166,7 @@ function inspector(){
   if(V.selC){ const c = S.clients.find(x => x.id===V.selC); if(!c){ V.selC = 0; } else { const A = PE.A[c.a];
     put(el, `<h3 style="color:${A.col}">${esc(A.name)}</h3><p>« ${esc(c.think || A.think[c.id % A.think.length])} »</p>
       <div class="prog">${(c.prog||[]).map((m,k) => `<span class="${k<c.step?'done':k===c.step?'cur':''}">${PE.MUSCLES[m]||m}</span>`).join('')}</div>
-      ${kv([['Satisfaction',Math.round(c.sat)+' %'],['Paie',`×${A.pay}`],['État',{in:'arrive',desk:'à l’accueil',locker:'se change',seek:'cherche une machine',go:'va à une machine',wait:'attend',train:'s’entraîne',shower:'douche',bar:'au bar',out:'s’en va',exit:'s’en va'}[c.st]||c.st]])}
+      ${kv([['Satisfaction',Math.round(c.sat)+' %'],['Paie',`×${A.pay}`],['État',{in:'arrive',desk:'à l’accueil',locker:'se change',seek:'cherche une machine',go:'va à une machine',wait:'attend',train:'s’entraîne',shower:'douche',bar:'au bar',sauna:'au sauna',shop:'à la boutique',pbox:'séance privée',out:'s’en va',exit:'s’en va'}[c.st]||c.st]])}
       ${bar(c.sat/100, c.sat>=70?'#5ee08a':c.sat<35?'#ff5a6e':'#ffb020')}${c.patMax?`<div class="meta" style="color:var(--mute);font-size:12px">Patience</div>${bar(c.pat/c.patMax,'#4fd1ff')}`:''}`); return; } }
   const it = V.selI ? PE.find(S,V.selI) : null;
   if(it){ const d = I[it.id], uc = PE.upCost(it), L = PE.layout(S);
@@ -178,11 +181,16 @@ function inspector(){
   V.selI = 0;
   put(el, `<h3>${esc(PE.Qd(S).name)}</h3><p>Clique un équipement ou un client pour l’inspecter. Les clients entrent par la porte en bas à gauche.</p><p style="margin:0">1-9 construire · Tab catégorie · U améliorer (Maj+U : en masse) · M déplacer · clic droit vendre · − / + prix · D saleté · B bulles</p>`);
 }
+function ctCards(){
+  if(S.mode==='versus') return '';
+  if(!S.ct.length) return `<div class="sec">Contrats</div><p style="color:var(--mute);font-size:12px;margin:0">${S.items.some(it => I[it.id].desk) ? 'Un nouveau contrat arrive bientôt…' : 'Pose l’accueil pour recevoir des contrats.'}</p>`;
+  return `<div class="sec">Contrats (${S.ct.length}/${PE.ctSlots(S)})</div>` + S.ct.map((c,k) => { const pr = Math.max(0, Math.min(1, PE.ctProg(S,c))), rc = PE.ctRerollCost(c);
+    return `<div class="card ct"><div><b>${esc(PE.ctText(c))}</b><div class="meta">${esc(c.brand)} · reste ${PE.fmtTime(c.t)}</div></div><div style="text-align:right"><span class="num" style="color:var(--gold)">+${F(c.rew)} €</span>${c.laurel?' <span title="Contrat en or : +1 laurier">🏅</span>':''}<br><button data-act="ctReroll" data-arg="${k}" ${S.money<rc?'disabled':''} style="min-height:24px;font-size:11px;padding:0 6px" title="Remplacer ce contrat">Changer · ${F(rc)} €</button></div>${bar(pr, c.t < 30 ? '#ffb020' : '#5ee08a')}</div>`; }).join(''); }
 function gym(){
   const d = S._d || {}, ref = PE.priceRef(S), p = d.parts || {};
-  let h = `<div class="sec">Prix de l’entrée</div><input type="range" id="priceR" min="1" max="${Math.max(60, Math.round(ref*3))}" value="${S.price}"><div class="row" style="justify-content:space-between"><span>${S.price} € · prix « normal » ≈ <b class="num">${Math.round(ref)} €</b></span><span class="${(d.pf||1)<.6?'ko':(d.pf||1)>1.2?'ok':''}">affluence ×${(d.pf||1).toFixed(2)}</span></div>
+  let h = ctCards() + `<div class="sec">Prix de l’entrée</div><input type="range" id="priceR" min="1" max="${Math.max(60, Math.round(ref*3))}" value="${S.price}"><div class="row" style="justify-content:space-between"><span>${S.price} € · prix « normal » ≈ <b class="num">${Math.round(ref)} €</b></span><span class="${(d.pf||1)<.6?'ko':(d.pf||1)>1.2?'ok':''}">affluence ×${(d.pf||1).toFixed(2)}</span></div>
     <p style="color:var(--mute);font-size:12px;margin:4px 0 0">Plus cher = moins de monde mais plus d’argent par client. Le prix normal monte avec la Hype.</p>`;
-  h += `<div class="sec">Hype ${Math.round(d.hype||0)}</div>${kv([['Machines (+20 % de moins par copie)','+'+(p.mach||0).toFixed(0)],['Services et déco','+'+(p.zone||0).toFixed(0)],['Community manager','+'+(p.cm||0).toFixed(0)],['Bouche-à-oreille',((p.rep||0)>=0?'+':'')+(p.rep||0).toFixed(0)],['Saleté',(p.dirt||0).toFixed(0)],['Files d’attente',(p.queue||0).toFixed(0)]])}`;
+  h += `<div class="sec">Hype ${Math.round(d.hype||0)}</div>${kv([['Machines (-25 % par copie)','+'+(p.mach||0).toFixed(0)],['Services et déco','+'+(p.zone||0).toFixed(0)],['Community manager','+'+(p.cm||0).toFixed(0)],['Bouche-à-oreille',((p.rep||0)>=0?'+':'')+(p.rep||0).toFixed(0)],['Saleté',(p.dirt||0).toFixed(0)],['Files d’attente',(p.queue||0).toFixed(0)]])}`;
   if(!S.items.some(it => I[it.id].desk)) h += `<p class="ko">Sans accueil, pas de Hype et pas de clients !</p>`;
   { const nu = S.items.filter(it => it.lvl<3).length, cu = PE.upAllCost(S), nr = S.items.filter(it => it.broken || it.wear>=40).length, cr = PE.repairAllCost(S);
     h += `<div class="sec">Actions groupées</div><div class="card"><div class="row"><button class="${nu&&S.money>=Math.min(...S.items.filter(it=>it.lvl<3).map(PE.upCost))?'hot':''}" data-act="upAll" ${nu?'':'disabled'}>Tout améliorer${nu?` · ${nu} équip. (max ${F(cu)} €)`:' : tout est au max'}</button>
@@ -196,18 +204,38 @@ function gym(){
   put($('p-gym'), h);
 }
 function staff(){
-  let h = `<p style="color:var(--mute);margin-top:0">Salaires : <span class="num">${F(PE.salary(S)*60)} €/min</span>. Si tu ne peux plus payer, ils démissionnent.</p>`;
+  let h = `<p style="color:var(--mute);margin-top:0">Salaires : <span class="num">${F(PE.salary(S)*60)} €/min</span>. Si tu ne peux plus payer, ils démissionnent. Le personnel gagne une étoile d’expérience (+10 % d’efficacité) après 4 min, 15 min et 40 min de service.</p>`;
   for(const s of PE.STAFF){ const l = S.staff[s.id], c = PE.hireCost(S,s.id), max = l >= s.max;
-    h += `<div class="card"><h4>${s.name} <span class="tag">niv. ${l}/${s.max}</span></h4><div class="meta">${l?esc(s.desc(l)):'Pas encore embauché.'}</div>${max?'':`<div class="meta" style="margin-top:4px">Niveau ${l+1} : ${esc(s.desc(l+1))}</div>`}
+    const st = PE.staffStars(S,s.id), nx = PE.staffNext(S,s.id);
+    h += `<div class="card"><h4>${s.name} <span class="tag">niv. ${l}/${s.max}</span> <span class="stars" title="Expérience : +10 % d’efficacité par étoile">${'★'.repeat(st)}${'☆'.repeat(3-st)}</span></h4>${l&&nx?`<div class="meta">Prochaine étoile dans ${PE.fmtTime(nx.need-nx.have)} de service</div>`:''}<div class="meta">${l?esc(s.desc(l)):'Pas encore embauché.'}</div>${max?'':`<div class="meta" style="margin-top:4px">Niveau ${l+1} : ${esc(s.desc(l+1))}</div>`}
       <div class="row" style="justify-content:space-between;margin-top:6px"><span class="num" style="color:var(--gold)">${max?'max':F(c)+' €'}</span>${l?`<button data-act="unhire" data-arg="${s.id}">Virer</button>`:''}<button data-act="hire" data-arg="${s.id}" ${max||S.money<c?'disabled':''}>${l?'Promouvoir':'Embaucher'}</button></div></div>`; }
   put($('p-staff'), h);
 }
 function clients(){
   const hy = PE.lastHype(S), now = {}; for(const c of S.clients) now[c.a] = (now[c.a]||0) + 1;
   let h = `<div class="sec">Clientèle (débloquée par la Hype)</div>` + PE.ARCH.map(a => { const open = hy >= a.hype;
-    return `<div class="arch" style="opacity:${open?1:.5}"><i style="background:${a.col};transform:scale(${.6+a.size*.25})"></i><div><b>${esc(a.name)}</b><div style="color:var(--mute);font-size:12px">${open?`paie ×${a.pay} · patience ${a.pat} s${a.mirror?' · veut des miroirs':''}${a.nosmith?' · déteste la Smith':''}${a.heavy?' · aime le lourd':''}${a.lvl2?' · veut du matériel niv. 2+':''}${a.legend?' · veut la barre d’une tonne':''}`:`à ${a.hype} de Hype`}</div></div><span class="num">${now[a.id]||0} · ${S.stats.arch[a.id]||0}</span></div>`; }).join('');
+    return `<div class="arch" style="opacity:${open?1:.5}"><i style="background:${a.col};transform:scale(${.6+a.size*.25})"></i><div><b>${esc(a.name)}</b><div style="color:var(--mute);font-size:12px">${open?`paie ×${a.pay} · patience ${a.pat} s${a.mirror?' · veut des miroirs':''}${a.nosmith?' · déteste la Smith':''}${a.heavy?' · aime le lourd':''}${a.lvl2?' · veut du matériel niv. 2+':''}${a.legend?' · veut la barre d’une tonne':''}${a.xfit?' · veut des kettlebells':''}${a.ring?' · veut un ring':''}`:`à ${a.hype} de Hype`}</div></div><span class="num">${now[a.id]||0} · ${S.stats.arch[a.id]||0}</span></div>`; }).join('');
   h += `<p style="color:var(--mute);font-size:12px">Nombre dans la salle · total accueillis.</p>`;
+  h += `<div class="sec">Abonnés</div>`;
+  if(PE.kn(S,'k_loyal')) h += `<div class="card">${kv([['Abonnés',`${S.subs} / ${PE.subCap(S)}`],['Cotisation','+'+F(S.subs*PE.subFee(S))+' €/min'],['Arrivées en plus','+'+Math.round(S.subs*.3)+' %']])}<div class="meta">Un client qui repart ravi (≥ 75 %) s’abonne parfois. Sous 65 % de satisfaction moyenne, ils résilient.</div></div>`;
+  else h += `<p style="color:var(--mute);font-size:12px">Apprends « Programme de fidélité » (onglet Savoir) pour vendre des abonnements.</p>`;
+  h += `<div class="sec">Poulains ${PE.kn(S,'k_prot')?`(${S.prot.length}/${PE.protMax(S)})`:''}</div>`;
+  if(!PE.kn(S,'k_prot')) h += `<p style="color:var(--mute);font-size:12px">Apprends « Détection de talents » (onglet Savoir) : un client qui bat son record peut devenir ton athlète.</p>`;
+  else if(!S.prot.length) h += `<p style="color:var(--mute);font-size:12px">Aucun poulain pour l’instant. Un client qui paie ×1,2 ou plus et bat son record peut le devenir. Chaque coach ajoute une place et les fait progresser plus vite.</p>`;
+  else h += S.prot.map((p,i) => { const A = PE.A[p.a], l = PE.protLvl(p);
+    return `<div class="card"><h4 style="color:${A?A.col:''}">${esc(p.n)} <span class="tag">niv. ${l}</span> <span class="meta">${esc(A?A.name:'')} · ${p.wins} victoire${p.wins>1?'s':''}</span></h4>${bar(PE.protNext(p),'#c49bff')}
+      ${p.cd>0?`<div class="meta">Récupère encore ${PE.fmtTime(p.cd)}</div>`:`<div class="row">${PE.COMPS.filter((C,j) => j===0 || C.lvl <= l + 6).map(C => { const ch = PE.compChance(p,C), fee = PE.compFee(S,C.id); return `<button data-act="compete" data-arg="${i}|${C.id}" ${S.money<fee?'disabled':''} title="Prix ${F(C.prize)} € · +${C.hype} de Hype${C.laurel?` · ${C.laurel} laurier(s) au premier titre`:''}" style="font-size:11px;padding:0 7px;${ch>=.6?'border-color:var(--good)':ch<.3?'opacity:.7':''}">${esc(C.name)} · ${Math.round(ch*100)} %${fee?` · ${F(fee)} €`:''}</button>`; }).join('')}</div>`}
+      <div class="row" style="margin-top:4px"><button data-act="unprot" data-arg="${i}" style="min-height:22px;font-size:11px;padding:0 6px">Libérer</button></div></div>`; }).join('');
   put($('p-clients'), h);
+}
+function know(){
+  const n = Object.keys(S.know).length;
+  let h = `<p style="color:var(--mute);margin-top:0">Savoir-faire appris : <b>${n}/${PE.KNOW.length}</b>. Ils coûtent de l’argent et sont perdus quand tu ouvres une nouvelle salle (plus chers à chaque salle).</p>`;
+  for(const br of PE.KBR){ h += `<div class="sec">${br}</div><div class="kbr">`;
+    for(const k of PE.KNOW.filter(x => x.br===br)){ const done = PE.kn(S,k.id), ok = PE.canLearn(S,k.id), c = PE.knowCost(S,k.id);
+      h += `<div class="card kc ${done?'done':ok?'':'lockd'}"><div><h4>${esc(k.name)}</h4><div class="meta">${esc(k.desc)}${k.req&&!PE.kn(S,k.req)?` · nécessite « ${esc(PE.K[k.req].name)} »`:''}</div></div>${done?'<span class="ok">✓</span>':`<button data-act="learn" data-arg="${k.id}" ${ok&&S.money>=c?'class="hot"':'disabled'}>${F(c)} €</button>`}</div>`; }
+    h += `</div>`; }
+  put($('p-know'), h);
 }
 function quarter(){
   const Q = PE.Qd(S), G = N().G; let h = '';
@@ -216,16 +244,23 @@ function quarter(){
       ${o.me||!S.vs||S.vs.done?'':`<div class="row">${PE.ATTACKS.map(a => `<button data-act="atk" data-arg="${esc(o.peer)}|${a.id}" title="${esc(a.desc)}" ${S.money<PE.attackCost(S,a.id)?'disabled':''}>${a.name} · ${F(PE.attackCost(S,a.id))} €</button>`).join('')}</div>`}</div>`).join('')}`; }
   if(S.mode==='coop' && G) h += `<div class="card"><h4>Salle partagée · code <span class="num">${esc(G.code)}</span></h4><div class="meta">${G.role==='host'?'Tu es l’hôte : la salle tourne chez toi.':'Connecté à l’hôte.'} Caisse commune.</div>${G.peers.map((p,k) => `<div style="margin-top:5px"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${N().peerColor(p,k)}"></span> ${esc(N().peerName(p))}${p.isMe&&p.sameTab?' (toi)':''}${p.presence&&p.presence.role==='host'?' · hôte':''}</div>`).join('')}<div class="row" style="margin-top:8px"><button data-act="mLeave">Quitter la partie</button></div></div>`;
   h += `<div class="card"><h4>${esc(Q.name)}</h4><div class="meta">${esc(Q.desc)}</div>${kv([['Surface',`${S.w}×${S.h} (max ${Q.max[0]}×${Q.max[1]})`],['Loyer',F(PE.rent(S)*60)+' €/min']])}</div>`;
-  if(S.franchises.length) h += `<div class="card"><h4>Franchises</h4>${S.franchises.map(f => `<div class="row" style="justify-content:space-between"><span>${esc(PE.Q[f.q].name)}</span><span class="num">+${F(f.inc)} €/min</span></div>`).join('')}</div>`;
+  if(S.qId==='panth') h += `<div class="card"><h4>Panthéon · rang ${PE.tier(S)}</h4><div class="meta">Loyer +${Math.round(35*PE.tier(S))} %, patience -${Math.round((1-Math.pow(.95,PE.tier(S)))*100)} %, clients +${30*PE.tier(S)} % de paie. Revenir au Panthéon fait monter d’un rang.</div></div>`;
+  const qs = PE.QSTARS[S.qId]; if(qs && (S.mode==='career' || S.mode==='coop')){ const got = S.qstars[S.qId] || [0,0,0];
+    h += `<div class="sec">Étoiles du quartier <span class="stars">${got.map(x => x?'★':'☆').join('')}</span> · 2 lauriers chacune</div>${qs.map((st,k) => { const v = PE.qstarVal(S,st), g = PE.qstarGoal(st);
+      return `<div class="card"><div class="row" style="justify-content:space-between"><span>${got[k]?'★':'☆'} ${esc(PE.qstarText(st))}</span><span class="num">${got[k]?'<span class="ok">obtenue</span>':Math.floor(Math.min(1,v/g)*100)+' %'}</span></div>${got[k]?'':bar(v/g,'#ffd166')}</div>`; }).join('')}`; }
+  if(S.franchises.length) h += `<div class="sec">Franchises · +${F(PE.frTotal(S))} €/min (même hors-ligne)</div>${S.franchises.map((f,i) => { const c = PE.investCost(S,f);
+    return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><span>${esc(PE.Q[f.q].name)} <span class="tag">niv. ${f.lvl||0}/10</span></span><span class="num">+${F(PE.frInc(S,f))} €/min</span></div>${c===Infinity?'':`<div class="row" style="margin-top:5px"><button data-act="invest" data-arg="${i}" ${S.money<c?'disabled':''}>Investir · ${F(c)} € (+35 %)</button></div>`}</div>`; }).join('')}`;
+  if(S.mode==='career' || S.mode==='coop'){ const nh = Object.values(S.her).reduce((a,b) => a+b, 0);
+    h += `<div class="card"><h4>Héritage 🏅 ${S.laurels} laurier${S.laurels>1?'s':''}</h4><div class="meta">Des bonus permanents, gardés d’une salle à l’autre. Les lauriers viennent des nouvelles salles, des étoiles de quartier, des contrats en or et des premiers titres de tes poulains.</div><div class="row" style="margin-top:6px"><button data-act="herModal" class="${PE.HER.some(x => PE.herCost(S,x.id) <= S.laurels)?'hot':''}">Ouvrir l’héritage (${nh} niveau${nh>1?'x':''})</button></div></div>`; }
   if(S.mode==='career'){ const need = PE.prestigeNeed(S), hy = PE.lastHype(S);
-    h += `<div class="card"><h4>Ouvrir une nouvelle salle</h4><div class="meta">Ta salle actuelle devient une franchise (30 % de son revenu, même hors-ligne). Tu gagnes de la réputation de marque : +5 % sur tous les prix.</div>
+    h += `<div class="card"><h4>Ouvrir une nouvelle salle</h4><div class="meta">Ta salle actuelle devient une franchise (30 % de son revenu, même hors-ligne). Tu gagnes de la réputation de marque (bonus actuel : +${Math.round((PE.brandPay(S)-1)*100)} % sur les prix, +${Math.round((PE.brandRate(S)-1)*100)} % d’arrivées) et des lauriers.</div>
       ${kv([['Hype',`${Math.round(hy)} / ${need.hype}`],['Caisse',`${F(S.money)} / ${F(need.money)} €`],['Marque à gagner',PE.prestigeReady(S)?'+'+PE.brandFor(S):'—']])}${bar(Math.min(hy/need.hype, S.money/need.money),'#c49bff')}
       <button data-act="quarters" ${PE.prestigeReady(S)?'class="hot"':'disabled'}>Choisir le quartier</button></div>`; }
   put($('p-quarter'), h);
 }
 function stats(){
   const s = S.stats; let h = `<div class="sec">Revenu net par minute (5 dernières minutes)</div><canvas class="spark" id="spark"></canvas>`;
-  h += kv([['Gagné au total',F(s.earned)+' €'],['Clients accueillis',s.served],['Partis furieux',s.angry],['Records battus',s.prs],['Meilleure minute',F(s.bestMin)+' €'],['Salles ouvertes',S.prestiges+1],['Temps de jeu',PE.fmtTime(s.played)]]);
+  h += kv([['Gagné au total',F(s.earned)+' €'],['Clients accueillis',s.served],['Partis furieux',s.angry],['Records battus',s.prs],['Meilleure minute',F(s.bestMin)+' €'],['Salles ouvertes',S.prestiges+1],['Contrats remplis',s.ct||0],['Compétitions gagnées',s.wins||0],['Étoiles de quartier',`${PE.starCount(S)} / ${Object.keys(PE.QSTARS).length*3}`],['Rang au Panthéon',S.panth||0],['Temps de jeu',PE.fmtTime(s.played)]]);
   h += `<div class="sec">Succès ${Object.keys(S.ach).length}/${PE.ACH.length}</div><div class="achl">${PE.ACH.map(a => `<div class="ach ${S.ach[a.id]?'on':''}"><b>${esc(a.name)}</b><br>${esc(a.desc)}</div>`).join('')}</div>`;
   h += `<div class="sec">Journal</div><div class="log">${V.journal.slice(0,40).map(j => `<div class="${j.kind==='good'?'ok':j.kind==='bad'?'ko':j.kind==='warn'?'wa':''}">${esc(j.msg)}</div>`).join('') || 'Rien pour l’instant.'}</div>`;
   put($('p-stats'), h);
@@ -242,15 +277,20 @@ function hud(){
   else if(G && G.mode==='versus'){ if(!S.vs) h = `<h4>Versus · ${esc(G.code)}</h4><div>${G.peers.length} joueur(s). ${G.role==='host'?'Lance la partie depuis le Menu.':'En attente de l’hôte…'}</div>`;
     else h = `<h4>Guerre de quartier · ${PE.fmtTime(Math.max(0,S.vs.dur-S.t))}</h4>${N().opponents().slice(0,5).map((o,k) => `<div class="rk"><span style="color:${o.col}">${k+1}. ${esc(o.name)}${o.me?' (toi)':''}</span><b class="num">${F(o.val)} €</b></div>`).join('')}`; }
   else if(G && G.mode==='coop') h = `<h4>Coop · ${esc(G.code)}</h4><div>${G.peers.length} joueur(s)${G.role==='client'&&!G.synced?' · synchronisation…':''}</div>`;
+  if((S.mode==='career' || S.mode==='coop') && S.ct.length && !V.hideCt) h += `<h4 style="font-size:15px;margin-top:${h?8:0}px">Contrats</h4>${S.ct.map(c => `<div class="ctl"><span>${esc(PE.ctText(c))} · ${Math.floor(Math.max(0,Math.min(1,PE.ctProg(S,c)))*100)} %</span><span>${PE.fmtTime(c.t)}</span></div>`).join('')}`;
   el.hidden = !h; if(h) put(el, h);
 }
 
 // ---------- modales ----------
 function openModal(html, small){ $('mbox').className = 'mbox'+(small?' sm':''); $('mbox').innerHTML = html; $('modal').classList.add('on'); }
 function closeModal(){ $('modal').classList.remove('on'); V.halt = false; }
-function quartersModal(){ const gain = PE.brandFor(S);
-  openModal(`<div class="mhead"><div><h2>Ouvrir une nouvelle salle</h2><p class="sub">+${gain} de marque (total ${S.brand+gain}, soit +${(S.brand+gain)*5} % sur les prix). La salle actuelle devient une franchise.</p></div><button data-act="close">Annuler</button></div>
-    <div class="sites">${PE.QUARTERS.map(q => { const ok = S.brand+gain >= q.req; return `<button class="site" data-act="prestige" data-arg="${q.id}" ${ok?'':'disabled'}><b>${esc(q.name)}</b><span>${esc(q.desc)}</span><span>Surface ${q.start.join('×')} → ${q.max.join('×')} · loyer ×${q.rent}</span><span class="${ok?'ok':'ko'}">${ok?'Disponible':'Nécessite '+q.req+' de marque'}</span></button>`; }).join('')}</div>`); }
+function quartersModal(){ const gain = PE.brandFor(S), lau = 2 + gain + PE.tier(S);
+  openModal(`<div class="mhead"><div><h2>Ouvrir une nouvelle salle</h2><p class="sub">+${gain} de marque (total ${S.brand+gain}) et +${lau} lauriers. La salle actuelle devient une franchise. Les savoir-faire et le personnel repartent de zéro ; l’héritage, les poulains et les franchises restent.</p></div><button data-act="close">Annuler</button></div>
+    <div class="sites">${PE.QUARTERS.map(q => { const ok = S.brand+gain >= q.req, st = S.qstars[q.id] || [0,0,0]; return `<button class="site" data-act="prestige" data-arg="${q.id}" ${ok?'':'disabled'}><b>${esc(q.name)} <span class="stars" style="font-size:15px">${st.map(x => x?'★':'☆').join('')}</span></b><span>${esc(q.desc)}</span><span>Surface ${q.start.join('×')} → ${q.max.join('×')} · loyer ×${q.rent}${q.endless?` · prochain rang : ${(S.panth||0)+1}`:''}</span><span class="${ok?'ok':'ko'}">${ok?'Disponible':'Nécessite '+q.req+' de marque'}</span></button>`; }).join('')}</div>`); }
+function herModal(){
+  openModal(`<div class="mhead"><div><h2>Héritage · 🏅 ${S.laurels}</h2><p class="sub">Bonus permanents pour toutes tes salles, achetés avec des lauriers.</p></div><button data-act="close">Fermer</button></div>
+    ${PE.HBR.map(br => `<div class="sec">${br}</div><div class="herg">${PE.HER.filter(h => h.br===br).map(h => { const l = PE.her(S,h.id), c = PE.herCost(S,h.id);
+      return `<div class="card kc ${l>=h.max?'done':''}"><div><h4>${esc(h.name)} <span class="tag">${l}/${h.max}</span></h4><div class="meta">${l?'Actuel : '+esc(h.desc(l)):'Pas encore acheté.'}${l<h.max?` · Suivant : ${esc(h.desc(l+1))}`:''}</div></div>${l>=h.max?'<span class="ok">max</span>':`<button data-act="her" data-arg="${h.id}" ${S.laurels>=c?'class="hot"':'disabled'}>🏅 ${c}</button>`}</div>`; }).join('')}</div>`).join('')}`); }
 function menuModal(){ const G = N().G;
   openModal(`<div class="mhead"><div><h2>Menu</h2><p class="sub">${S.mode==='career'?'Carrière sauvegardée toutes les 20 s.':S.mode==='coop'?'Partie coop'+(G&&G.role==='host'?' (sauvegardée chez toi)':''):'Cette partie n’est pas sauvegardée.'}</p></div><button data-act="close">Reprendre</button></div>
     <div class="row" style="margin-bottom:10px">${G?'<button data-act="mLeave">Quitter la partie multi</button>':''}${G&&G.mode==='versus'&&G.role==='host'&&!S.vs?'<button class="hot" data-act="tMulti">Lancer la partie</button>':''}<button data-act="toTitle">Menu principal</button><button data-act="tBoard">Classement</button></div>
@@ -331,6 +371,7 @@ function update(){
   $('cHype').textContent = Math.round(d.hype||0); $('cCl').textContent = `${S.clients.length}/${Math.round(d.cap||0)}`;
   const sat = d.sat==null ? 60 : d.sat; $('cSat').textContent = Math.round(sat)+' %'; $('cSat').style.color = sat>=70 ? '#5ee08a' : sat<40 ? '#ff5a6e' : '';
   $('cPrice').textContent = S.price+' €'; $('cBrand').textContent = S.brand; $('cBrandWrap').style.display = S.brand ? '' : 'none';
+  $('cLau').textContent = S.laurels||0; $('cLauWrap').style.display = S.laurels || PE.her && Object.keys(S.her||{}).length ? '' : 'none';
   const bn = $('banner'); let bt = '';
   if(S.ev.warn){ const e = PE.EV[S.ev.warn.id]; bt = `⚠ Dans ${Math.ceil(S.ev.warn.t)} s : ${e.name} — ${e.desc}`; }
   else if(S.ev.cur && PE.EV[S.ev.cur.id] && PE.EV[S.ev.cur.id].dur>1){ const e = PE.EV[S.ev.cur.id]; bt = `${e.name} — encore ${Math.ceil(S.ev.cur.t)} s`; }

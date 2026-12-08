@@ -50,6 +50,7 @@ button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px so
   <div class="chip" title="Satisfaction moyenne"><small>Satisf.</small><span class="num" id="cSat">60 %</span></div>
   <div class="chip" title="Prix de l’entrée (touches - et +)"><small>Entrée</small><button class="pb" id="pMinus" aria-label="Baisser le prix">−</button><span class="num" id="cPrice">8 €</span><button class="pb" id="pPlus" aria-label="Monter le prix">+</button></div>
   <div class="chip" id="cBrandWrap" title="Réputation de marque : +5 % par point"><small>Marque</small><span class="num" id="cBrand">0</span></div>
+  <div class="chip" id="cLauWrap" title="Lauriers : à dépenser dans l’héritage (onglet Quartier)" style="display:none"><small>🏅</small><span class="num" id="cLau" style="color:var(--ach)">0</span></div>
   <div class="sp"></div>
   <div class="chip speed" title="Vitesse (Espace = pause)"><button data-sp="0">❚❚</button><button data-sp="1" class="on">×1</button><button data-sp="2">×2</button><button data-sp="4">×4</button></div>
   <button id="bBub" title="Bulles de pensée (B)">💬</button>
@@ -115,6 +116,17 @@ button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px so
 .sec{font:600 12px Barlow;color:var(--mute);margin:12px 0 6px;text-transform:none}
 .sec:first-child{margin-top:0}
 .spark{width:100%;height:60px;display:block}
+.stars{color:var(--gold);letter-spacing:1px}
+.ct{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
+.ct .bar{grid-column:1/-1;margin:3px 0 0}
+.mhud .ctl{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-top:3px}
+.mhud .ctl span:last-child{color:var(--mute);white-space:nowrap}
+.kbr{display:grid;gap:6px}
+.kc{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
+.kc.done{border-color:#2f6b4a;background:#14261b}
+.kc.lockd{opacity:.55}
+.herg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.herg .card{margin:0}
+@media (max-width:700px){.herg{grid-template-columns:1fr}}
 .achl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .ach{font-size:12px;padding:6px 8px;border-radius:8px;background:#0e0d12;border:1px solid var(--line);color:var(--mute)}
 .ach.on{color:#e6d6ff;border-color:var(--ach)}
@@ -133,12 +145,14 @@ input[type=range]{width:100%;accent-color:var(--hot)}
     <button data-tab="gym" class="on">Salle</button>
     <button data-tab="staff">Équipe</button>
     <button data-tab="clients">Clients</button>
+    <button data-tab="know">Savoir</button>
     <button data-tab="quarter">Quartier</button>
     <button data-tab="stats">Stats</button>
   </div>
   <div class="pane on" id="p-gym"></div>
   <div class="pane" id="p-staff"></div>
   <div class="pane" id="p-clients"></div>
+  <div class="pane" id="p-know"></div>
   <div class="pane" id="p-quarter"></div>
   <div class="pane" id="p-stats"></div>
 </aside>
@@ -220,6 +234,7 @@ select{font:14px Barlow;background:#0e0d12;color:var(--ink);border:1px solid var
 
 <script src="js/data.js"></script>
 <script src="js/sim.js"></script>
+<script src="js/meta.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/render.js"></script>
 <script src="js/net.js"></script>

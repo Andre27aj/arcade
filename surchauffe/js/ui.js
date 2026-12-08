@@ -164,13 +164,14 @@ function doAct(a, arg, el){
     mLeave:async () => { await N().leave(); closeModal(); DC.main.load('career'); title(); },
     claim:() => N().claim(arg), atk:() => { const [peer, k] = String(arg).split('|'); N().attack(peer, k); },
     lb:() => { V.lbTab = arg; boardModal(true); },
+    rtech:() => act({a:'rtech', id:arg}), cons:() => act({a:'cons', id:arg}), insur:() => act({a:'insur'}), dropDefi:() => act({a:'dropDefi', id:arg}),
   }[a]; if(r){ r(); DC.audio.init(); renderPanes(true); refreshBar(); }
 }
 
 // ---------- panneaux ----------
 let lastPane = 0;
 function renderPanes(force){ if(!S) return; const t = performance.now(); if(!force && t-lastPane < 250) return; lastPane = t;
-  inspector(); ({contracts, research, staff, site, stats})[V.tab](); }
+  inspector(); ({contracts, research, staff, site, board, stats})[V.tab](); }
 const kv = rows => `<div class="kv">${rows.map(([k,v]) => `<span>${k}</span><span class="num">${v}</span>`).join('')}</div>`;
 function inspector(){
   const el = $('insp'), i = V.sel, c = S.cells[i], m = DC.mods(S), d = S._d || {act:[]};
@@ -203,10 +204,15 @@ function massRow(){ const n = S.cells.filter(c => c.b && c.b.lvl<3).length, cu =
 function contracts(){
   const m = DC.mods(S), d = S._d || {comp:{}}, ty = DC.CTYPE, G = N().G;
   let h = `<div class="sec">Capacité de calcul (dispo / engagé)</div><div class="row">${Object.keys(ty).map(k => `<span class="tag" style="color:${ty[k].col}">${ty[k].name} ${F(d.comp[k]||0)} / ${F(DC.allocated(S,k))}</span>`).join('')}</div>`;
+  if(S.mode!=='versus'){ h += `<div class="sec">Défis ${S.defis.length}/${DC.defiSlots(S)}</div>`;
+    if(!S.defis.length) h += `<p style="color:var(--mute)">Un nouveau défi arrive dans ${Math.max(0,Math.ceil(S.defiWait||0))} s.</p>`;
+    for(const o of S.defis) h += `<div class="card defi"><div class="meta" style="color:var(--fg,#e6eefc)">${esc(DC.defiText(o))}</div><div class="bar"><i style="width:${DC.defiProg(o)*100}%;background:var(--ach)"></i></div>
+      <div class="row" style="justify-content:space-between"><span class="num" style="color:var(--gold)">${F(o.money)} $ · ${F(o.rp)} RP</span><span class="meta">${Math.ceil(o.lim-o.el)} s</span><button data-act="dropDefi" data-arg="${esc(o.id)}" style="min-height:26px">Abandonner</button></div></div>`; }
   h += `<div class="sec">Contrats actifs ${S.active.length}/${m.slots}</div>`;
   if(!S.active.length) h += `<p style="color:var(--mute)">Aucun pour l’instant.</p>`;
   for(const c of S.active){ const up = c.el ? c.ok/c.el : 1;
-    h += `<div class="card"><h4>${esc(c.client)}</h4><div class="meta"><span class="tag" style="color:${ty[c.type].col}">${ty[c.type].name} ${c.amount}</span> · ${c.live?'<span class="ok">fourni</span>':'<span class="ko">PAS FOURNI</span>'} · dispo <b class="${up>=c.up?'ok':'ko'}">${(up*100).toFixed(1)} %</b> / ${(c.up*100).toFixed(0)} %</div>
+    const need = c.up - m.sla;
+    h += `<div class="card"><h4>${esc(c.client)}${c.long?' <span class="tag" style="color:var(--hot)">Long · SLA</span>':''}</h4><div class="meta"><span class="tag" style="color:${ty[c.type].col}">${ty[c.type].name} ${c.amount}</span> · ${c.live?'<span class="ok">fourni</span>':'<span class="ko">PAS FOURNI</span>'} · dispo <b class="${up>=need?'ok':'ko'}">${(up*100).toFixed(1)} %</b> / ${(need*100).toFixed(0)} %${c.pen?` · pénalité ${F(c.pen)} $`:''}</div>
       <div class="bar"><i style="width:${c.el/c.dur*100}%;background:${ty[c.type].col}"></i></div><div class="row" style="justify-content:space-between"><span class="num" style="color:var(--gold)">${F(c.reward*m.reward)} $ · ${c.rp} RP</span><span class="meta">${Math.ceil(c.dur-c.el)} s</span><button data-act="cancel" data-arg="${esc(c.id)}" style="min-height:26px">Annuler</button></div></div>`; }
   if(S.mode==='versus' && G){
     const me = N().myPeer();
@@ -219,7 +225,7 @@ function contracts(){
     h += `<div class="sec">Offres</div>`;
     if(!S.offers.length) h += `<p style="color:var(--mute)">Nouvelles offres dans ${Math.max(0,Math.ceil(S.nextOffer))} s.</p>`;
     for(const o of S.offers){ const f = DC.feasible(S,o);
-      h += `<div class="card" style="border-color:${f?'#2f6b4a':''}"><h4>${esc(o.client)}</h4><div class="meta"><span class="tag" style="color:${ty[o.type].col}">${ty[o.type].name} ${o.amount}</span> pendant ${o.dur} s · dispo ≥ ${(o.up*100).toFixed(0)} % · expire ${Math.ceil(o.expire)} s</div>
+      h += `<div class="card" style="border-color:${f?'#2f6b4a':''}"><h4>${esc(o.client)}${o.long?' <span class="tag" style="color:var(--hot)">Long · SLA</span>':''}</h4><div class="meta"><span class="tag" style="color:${ty[o.type].col}">${ty[o.type].name} ${o.amount}</span> pendant ${o.dur} s · dispo ≥ ${((o.up-m.sla)*100).toFixed(0)} % · expire ${Math.ceil(o.expire)} s${o.pen?` · <span class="ko">pénalité ${F(o.pen)} $ si raté</span>`:''}</div>
         <div class="row" style="justify-content:space-between;margin-top:6px"><span class="num" style="color:var(--gold)">${F(o.reward*m.reward)} $ · ${o.rp} RP</span><span class="${f?'ok':'ko'}" style="font-size:12px">${f?'Faisable':'Capacité insuffisante'}</span><button data-act="accept" data-arg="${esc(o.id)}" ${S.active.length>=m.slots?'disabled':''}>Accepter</button></div></div>`; }
     h += `<p style="color:var(--mute);font-size:12px">La réputation (${S.rep.toFixed(0)}) débloque de meilleurs clients. Un contrat raté la fait baisser.</p>`;
   }
@@ -232,6 +238,10 @@ function research(){
   h += `<div class="sec">Disponibles</div>`;
   for(const t of av) h += `<div class="card"><h4>${esc(t.name)} <span class="tag">${DC.BRANCHES[t.br]}</span></h4><div class="meta">${esc(t.desc)}</div><div class="row" style="justify-content:space-between;margin-top:6px"><span class="num">${F(t.cost)} RP</span><button data-act="tech" data-arg="${t.id}" ${S.rp<t.cost?'disabled':''}>Rechercher</button></div></div>`;
   if(!av.length) h += `<p class="ok">Tout est recherché !</p>`;
+  h += `<div class="sec">Recherches répétables</div>`;
+  if(!DC.rtOpen(S)) h += `<p style="color:var(--mute);font-size:12px">S’ouvrent après 30 recherches (${done}/30). Elles se cumulent sans fin et sont conservées au prestige.</p>`;
+  else for(const t of DC.RTECHS){ const l = DC.rtLvl(S,t.id), c = DC.rtCost(S,t.id);
+    h += `<div class="card"><h4>${esc(t.name)} <span class="tag">niv. ${l}/${t.max}</span></h4><div class="meta">${esc(t.desc)}</div><div class="row" style="justify-content:space-between;margin-top:6px"><span class="num">${c===Infinity?'max':F(c)+' RP'}</span><button data-act="rtech" data-arg="${t.id}" ${c===Infinity||S.rp<c?'disabled':''}>Améliorer</button></div></div>`; }
   $('p-research').innerHTML = h;
 }
 function staff(){
@@ -258,17 +268,40 @@ function site(){
   h += `<div class="card"><h4>${esc(st.name)}</h4><div class="meta">${esc(st.desc)}</div>${kv([['Ambiance',DC.ambient(S).toFixed(0)+' °C'],['Grille',`${S.w}×${S.h} (max ${st.max[0]}×${st.max[1]})`],['Prix électricité',`×${(st.price*(S.rules.elec||1)).toFixed(1)}`],['Soleil',`×${st.sun}`]])}</div>`;
   h += `<div class="card"><h4>Contrat électrique</h4>${kv([['Capacité réseau',g.cap+' kW'],['Production locale',(d.kwProd||0).toFixed(1)+' kW'],['Onduleurs',(d.ups||0)+' s'],['Batteries',Math.round((d.battPct||0)*100)+' %'],['Prix actuel',DC.elecPrice(S).toFixed(2)+' $/kW/s']])}
     ${gn?`<button data-act="grid" ${S.money<gc?'disabled':''}>Passer à ${gn.cap} kW · ${F(gc)} $</button>`:'<span class="ok">Capacité maximale</span>'}</div>`;
+  h += `<div class="card"><h4>Marché de l’électricité</h4><div class="meta">Le cours bouge en permanence. Les batteries se chargent quand le courant est bon marché et se vident quand il est cher. Le surplus produit sur place est revendu à 40 % du prix.</div>${kv([['Cours du marché','×'+DC.spot(S).toFixed(2)],['Vent',Math.round(DC.windNow(S)*100)+' %'],['Revente du surplus','+'+F(d.sold||0)+' $/s']])}</div>`;
+  h += `<div class="card"><h4>Assurance incendie</h4><div class="meta">${S.techs.b7?`Rembourse 80 % du prix d’un bloc qui brûle. Coûte 3 % du revenu brut (${F(DC.insurCost(S))} $/s).`:'Recherche « Assurance » (Business) pour la débloquer.'}</div>${S.techs.b7?`<button data-act="insur" style="margin-top:6px">${S.insur?'Résilier':'Souscrire'}</button>`:''}</div>`;
+  if(S.siteId==='dyson') h += `<div class="card"><h4>Essaim de Dyson · rang ${DC.rank(S)}</h4><div class="meta">Chaque nouveau départ ici monte d’un rang : revenus +15 %, chaleur +15 %, électricité +20 % par rang. Les brevets du prestige augmentent avec le rang.</div></div>`;
   if(S.mode==='career'){ const val = DC.valuation(S), need = DC.prestigeNeed(S);
-    h += `<div class="card"><h4>Prestige : ouvrir un nouveau site</h4><div class="meta">Revends tout (argent, blocs, équipe) contre des Actions : +5 % de revenus chacune, pour toujours. La recherche est conservée.</div>
-      <div class="bar"><i style="width:${Math.min(100,val/need*100)}%;background:var(--ach)"></i></div>${kv([['Valorisation',F(val)+' $'],['Objectif',F(need)+' $'],['Actions à gagner',DC.prestigeReady(S)?'+'+DC.sharesFor(S):'—'],['Actions actuelles',S.shares+' (+'+S.shares*5+' %)']])}
+    h += `<div class="card"><h4>Prestige : ouvrir un nouveau site</h4><div class="meta">Revends tout (argent, blocs, équipe) contre des Actions : +5 % de revenus chacune (moins au-delà de 200), pour toujours. La recherche est conservée.</div>
+      <div class="bar"><i style="width:${Math.min(100,val/need*100)}%;background:var(--ach)"></i></div>${kv([['Valorisation',F(val)+' $'],['Objectif',F(need)+' $'],['Actions à gagner',DC.prestigeReady(S)?'+'+DC.sharesFor(S):'—'],['Actions actuelles',S.shares+' (+'+Math.round((DC.shareMul(S.shares)-1)*100)+' %)']])}
+      ${DC.prestigeReady(S)?`<div class="meta">+${DC.patentsFor(S,DC.sharesFor(S))} brevet(s) et un site secondaire qui rapporte ${F(Math.round(Math.max(0,(S.run&&S.run.net)||0)*.02))} $/s.</div>`:''}
       <button data-act="sites" ${DC.prestigeReady(S)?'':'disabled'}>Choisir le prochain site</button></div>`; }
   $('p-site').innerHTML = h;
+}
+function board(){
+  let h = `<div class="row" style="justify-content:space-between;align-items:center"><span><span class="num" style="font-size:20px">${S.patents||0}</span> brevets</span><span class="meta">Étoiles de site ${DC.starCount(S)}/${DC.starTotal()}</span></div>
+    <p style="color:var(--mute);font-size:12px;margin-top:4px">Les brevets viennent du prestige, des étoiles de site (2 chacune) et parfois des défis. Le Conseil est conservé pour toujours.</p>`;
+  for(const br of DC.CBR){ h += `<div class="sec">${br}</div><div class="cbr">`;
+    for(const c of DC.CONS.filter(x => x.br===br)){ const l = DC.cons(S,c.id), k = DC.consCost(S,c.id);
+      h += `<div class="card cc ${k===Infinity?'max':''}"><h4>${esc(c.name)} <span class="lv">${l}/${c.max}</span></h4><div class="meta">${l?esc(c.desc(l)):'—'}${k===Infinity?'':` → ${esc(c.desc(l+1))}`}</div>
+        <div class="row" style="justify-content:space-between;margin-top:6px"><span class="num" style="color:var(--gold)">${k===Infinity?'max':k+' brevet'+(k>1?'s':'')}</span><button data-act="cons" data-arg="${c.id}" ${k===Infinity||(S.patents||0)<k?'disabled':''}>Voter</button></div></div>`; }
+    h += `</div>`; }
+  h += `<div class="sec">Étoiles de site</div>`;
+  for(const st of DC.SITES){ const list = DC.SSTARS[st.id]; if(!list) continue; const got = (S.sstars||{})[st.id] || [], here = st.id===S.siteId;
+    if(!S.seenSites[st.id] && !got.some(Boolean)) { h += `<div class="card"><h4>${esc(st.name)} <span class="stars">☆☆☆</span></h4><div class="meta">Site pas encore ouvert.</div></div>`; continue; }
+    h += `<div class="card"><h4>${esc(st.name)} <span class="stars">${list.map((_,k) => got[k]?'★':'☆').join('')}</span>${here?' <span class="tag">ici</span>':''}</h4>${list.map((x,k) => { const v = here ? DC.sstarVal(S,x.k) : 0;
+      return `<div class="meta">${got[k]?'✓':'○'} ${esc(DC.sstarText(x))}${here&&!got[k]?` <span class="num">(${F(v)})</span>`:''}</div>`; }).join('')}</div>`; }
+  const subs = Object.entries(S.subs||{});
+  h += `<div class="sec">Sites secondaires</div>`;
+  if(!subs.length) h += `<p style="color:var(--mute);font-size:12px">Chaque site quitté au prestige continue de tourner en filiale : 2 % de ton meilleur revenu net là-bas, pour toujours.</p>`;
+  else h += kv(subs.map(([id,v]) => [esc(DC.SITE[id] ? DC.SITE[id].name : id), F(v*(1+DC.mods(S).sec))+' $/s']).concat([['Total',F(DC.secInc(S))+' $/s']]));
+  $('p-board').innerHTML = h;
 }
 function stats(){
   const s = S.stats; let h = `<div class="sec">Revenu net (5 dernières minutes)</div><canvas class="spark" id="spark"></canvas>`;
   const d = S._d || {};
-  h += kv([['Revenus bruts',F(d.gross||0)+' $/s'],['Électricité','-'+F(d.elec||0)+' $/s'],['Salaires','-'+F(d.sal||0)+' $/s'],['Carburant','-'+F(d.fuel||0)+' $/s']]);
-  h += kv([['Gagné au total',F(s.earned)+' $'],['Meilleur revenu',F(s.bestInc)+' $/s'],['Contrats réussis / ratés',`${s.done} / ${s.failed}`],['Incendies',s.fires],['Pannes réparées',s.repairs||0],['Blackouts',s.blackouts],['Blocs posés',s.built],['Prestiges',S.prestiges],['Temps de jeu',DC.fmtTime(s.played)]]);
+  h += kv([['Revenus bruts',F(d.gross||0)+' $/s'],['dont sites secondaires',F(d.sec||0)+' $/s'],['dont revente d’électricité',F(d.sold||0)+' $/s'],['Électricité','-'+F(d.elec||0)+' $/s'],['Salaires','-'+F(d.sal||0)+' $/s'],['Carburant','-'+F(d.fuel||0)+' $/s']].concat(S.insur?[['Assurance','-'+F(DC.insurCost(S))+' $/s']]:[]));
+  h += kv([['Gagné au total',F(s.earned)+' $'],['Meilleur revenu',F(s.bestInc)+' $/s'],['Contrats réussis / ratés',`${s.done} / ${s.failed}`],['Incendies',s.fires],['Pannes réparées',s.repairs||0],['Blackouts',s.blackouts],['Défis réussis',s.defis||0],['Brevets gagnés',s.patents||0],['Feux propagés',s.spread||0],['Blocs posés',s.built],['Prestiges',S.prestiges],['Temps de jeu',DC.fmtTime(s.played)]]);
   h += `<div class="sec">Succès ${Object.keys(S.ach).length}/${DC.ACH.length}</div><div class="achl">${DC.ACH.map(a => `<div class="ach ${S.ach[a.id]?'on':''}" title="${esc(a.desc)}"><b>${esc(a.name)}</b><br>${esc(a.desc)}</div>`).join('')}</div>`;
   h += `<div class="sec">Journal</div><div class="log">${V.journal.slice(0,40).map(j => `<div class="${j.kind==='good'?'ok':j.kind==='bad'?'ko':j.kind==='warn'?'wa':''}">${esc(j.msg)}</div>`).join('') || 'Rien pour l’instant.'}</div>`;
   $('p-stats').innerHTML = h; spark();
@@ -304,8 +337,8 @@ function treeModal(){
 }
 function sitesModal(){
   const gain = DC.sharesFor(S);
-  openModal(`<div class="mhead"><div><h2>Ouvrir un nouveau site</h2><p class="sub">Tu gagnes <b class="num">+${gain}</b> Actions (total ${S.shares+gain}, soit +${(S.shares+gain)*5} % de revenus). Argent, blocs et équipe repartent de zéro.</p></div><button data-act="close">Annuler</button></div>
-    <div class="sites">${DC.SITES.map(s => { const ok = S.shares+gain >= s.req; return `<button class="site" data-act="prestige" data-arg="${s.id}" ${ok?'':'disabled'}><b>${esc(s.name)}</b><span>${esc(s.desc)}</span><span>Ambiance ${s.amb} °C · grille ${s.start.join('×')} → ${s.max.join('×')} · élec ×${s.price}</span><span class="${ok?'ok':'ko'}">${ok?'Disponible':'Nécessite '+s.req+' Actions'}</span></button>`; }).join('')}</div>`);
+  openModal(`<div class="mhead"><div><h2>Ouvrir un nouveau site</h2><p class="sub">Tu gagnes <b class="num">+${gain}</b> Actions (total ${S.shares+gain}, soit +${Math.round((DC.shareMul(S.shares+gain)-1)*100)} % de revenus) et <b class="num">+${DC.patentsFor(S,gain)}</b> brevet(s). Argent, blocs et équipe repartent de zéro.</p></div><button data-act="close">Annuler</button></div>
+    <div class="sites">${DC.SITES.map(s => { const ok = S.shares+gain >= s.req, got = (S.sstars||{})[s.id] || [], nst = (DC.SSTARS[s.id]||[]).length; return `<button class="site" data-act="prestige" data-arg="${s.id}" ${ok?'':'disabled'}><b>${esc(s.name)}${s.endless?` · rang ${(S.dysonRank||0)+1}`:''}</b> <span class="stars">${'★'.repeat(got.filter(Boolean).length)}${'☆'.repeat(nst-got.filter(Boolean).length)}</span><span>${esc(s.desc)}</span><span>Ambiance ${s.amb} °C · grille ${s.start.join('×')} → ${s.max.join('×')} · élec ×${s.price}</span><span class="${ok?'ok':'ko'}">${ok?'Disponible':'Nécessite '+s.req+' Actions'}</span></button>`; }).join('')}</div>`);
 }
 function menuModal(){
   const G = N().G;
@@ -434,6 +467,7 @@ function update(){
   const use = d.demand||0, cap = d.cap||DC.GRID[S.gridLv].cap; $('cKw').textContent = `${use.toFixed(1)}/${cap.toFixed(0)}`; const bar = $('cKwBar'); bar.style.width = Math.min(100,use/cap*100)+'%'; bar.style.background = use>cap ? '#ff5a6e' : use>cap*.85 ? '#ffb020' : '#4fd1ff';
   const tm = d.maxT==null ? 25 : d.maxT; $('cTmax').textContent = tm.toFixed(0)+' °C'; $('cTmax').style.color = tm>=m.throttle ? '#ff5a3c' : tm>60 ? '#ffb020' : '';
   $('cDay').textContent = DC.isDay(S) ? '☀' : '☾'; $('cPrice').textContent = DC.elecPrice(S,m).toFixed(2)+' $/kW'; $('cShares').textContent = S.shares; $('cSharesWrap').style.display = S.shares ? '' : 'none';
+  $('cPat').textContent = S.patents||0; $('cPatWrap').style.display = (S.patents || DC.starCount(S)) ? '' : 'none';
   const bn = $('banner'); let bt = '';
   if(S.ev.warn){ const e = DC.EV[S.ev.warn.id]; bt = `⚠ Dans ${Math.ceil(S.ev.warn.t)} s : ${e.name} — ${e.desc}`; }
   else if(S.ev.cur && DC.EV[S.ev.cur.id] && DC.EV[S.ev.cur.id].dur>1){ const e = DC.EV[S.ev.cur.id]; bt = `${e.name} — encore ${Math.ceil(S.ev.cur.t)} s${S.ev.cur.id==='inspect'?(S.ev.cur.ok?' · tout est sous 80 °C ✓':' · raté, une case a dépassé 80 °C'):''}`; }
@@ -444,6 +478,7 @@ function update(){
   const tu = DC.TUTO[S.tut], showTu = tu && !S.tutSkip && S.mode==='career'; $('tuto').hidden = !showTu; if(showTu){ $('tutoN').textContent = `${S.tut+1}/${DC.TUTO.length}`; $('tutoT').textContent = tu.t; $('tutoX').textContent = tu.k==='heatmap' ? 'Compris' : 'Passer'; }
   $('dotC').hidden = !(S.offers.some(o => DC.feasible(S,o)) && S.active.length < m.slots);
   $('dotR').hidden = !DC.TECHS.some(t => DC.canTech(S,t.id) && S.rp >= t.cost);
+  $('dotB').hidden = !DC.CONS.some(c => (S.patents||0) >= DC.consCost(S,c.id));
   const G = N().G;
   V.cursors = N().cursors();
   V.banner = G && G.mode==='versus' && G.vs && N().waiting() ? `Départ dans ${Math.ceil((G.vs.at-Date.now())/1000)}…` : G && G.mode==='coop' && G.role==='client' && !G.synced ? 'Synchronisation…' : (G && G.mode==='versus' && !S.vs ? 'Salon versus : en attente du lancement' : '');

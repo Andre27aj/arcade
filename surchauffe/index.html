@@ -51,6 +51,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--gold);outl
   <div class="chip" title="Température maximale de la salle"><small>Max</small><span class="num" id="cTmax">25 °C</span></div>
   <div class="chip" title="Jour = électricité chère, nuit = pas chère"><span id="cDay">☀</span><span class="num" id="cPrice">0 $/kW</span></div>
   <div class="chip" title="Actions (bonus permanent de revenus)" id="cSharesWrap"><small>Actions</small><span class="num" id="cShares">0</span></div>
+  <div class="chip" title="Brevets : se dépensent au Conseil d’administration pour des bonus permanents" id="cPatWrap"><small>Brevets</small><span class="num" id="cPat">0</span></div>
   <div class="sp"></div>
   <div class="chip speed" title="Vitesse du jeu (P = pause)"><button data-sp="0">❚❚</button><button data-sp="1" class="on">×1</button><button data-sp="2">×2</button><button data-sp="4">×4</button></div>
   <button id="bHeat" title="Carte de chaleur (H)">Chaleur</button>
@@ -120,6 +121,11 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--gold);outl
 .ach{font-size:12px;padding:6px 8px;border-radius:8px;background:#0a1220;border:1px solid var(--line);color:var(--mute)}
 .ach.on{color:#e6d6ff;border-color:var(--ach)}
 .log{font-size:12px;color:var(--mute);display:grid;gap:3px}
+.stars{color:var(--gold);letter-spacing:1px}
+.defi{border-left:3px solid var(--ach)}
+.cbr{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.cc.max{border-color:#2f6b4a}
+.cc .lv{color:var(--mute);font-size:11px}
 </style>
 <aside class="side">
   <div class="insp" id="insp"></div>
@@ -128,12 +134,14 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--gold);outl
     <button data-tab="research">Recherche<span class="dot" id="dotR" hidden></span></button>
     <button data-tab="staff">Équipe</button>
     <button data-tab="site">Site</button>
+    <button data-tab="board">Conseil<span class="dot" id="dotB" hidden></span></button>
     <button data-tab="stats">Stats</button>
   </div>
   <div class="pane on" id="p-contracts"></div>
   <div class="pane" id="p-research"></div>
   <div class="pane" id="p-staff"></div>
   <div class="pane" id="p-site"></div>
+  <div class="pane" id="p-board"></div>
   <div class="pane" id="p-stats"></div>
 </aside>
 </div>
@@ -232,6 +240,7 @@ select{font:14px "IBM Plex Sans";background:#0a1220;color:var(--ink);border:1px 
 
 <script src="js/data.js"></script>
 <script src="js/sim.js"></script>
+<script src="js/meta.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/render.js"></script>
 <script src="js/net.js"></script>

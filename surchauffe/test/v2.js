@@ -1,4 +1,4 @@
-require('../js/data.js');require('../js/sim.js');const DC=globalThis.DC,B=DC.B;
+require('../js/data.js');require('../js/sim.js');require('../js/meta.js');const DC=globalThis.DC,B=DC.B;
 const grid=S=>S.cells.map((c,i)=>c.fire>0?'XX':c.b?String(Math.round(c.T)).padStart(2):c.p?'++':' .').reduce((a,v,i)=>a+v+((i+1)%S.w?' ':'\n'),'');
 function run(setup,sec){const S=DC.newGame();S.money=1e9;S.gridLv=5;S.ev.next=1e9;setup(S);for(let k=0;k<sec*10;k++)DC.tick(S);return S}
 // flow: 3 servers pointing at an extractor vs random

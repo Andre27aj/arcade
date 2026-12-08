@@ -15,7 +15,7 @@ DC.seedRng = (S,seed) => { S.seed = seed >>> 0; S.rng = [S.seed ^ 0x9E3779B9, (S
 
 // ---------- création ----------
 const emptyCell = () => ({b:null, T:0, fire:0, burnt:0, p:null});
-const RULES0 = {amb:0, elec:1, air:1, forbid:[], wear:1, evRate:1};
+const RULES0 = {amb:0, elec:1, air:1, forbid:[], wear:1, evRate:1, spot:1, defi:1};
 DC.newGame = function(opts){
   opts = opts || {};
   const S = {
@@ -24,7 +24,8 @@ DC.newGame = function(opts){
     techs:{}, staff:{tech:0,eng:0,sales:0,manager:0},
     offers:[], active:[], nextOffer:4, ev:{cur:null, warn:null, next:150},
     overload:0, blackout:0, crypto:1, mouse:null, atk:{ddos:0, cut:0},
-    stats:{earned:0, fires:0, done:0, failed:0, blackouts:0, played:0, built:0, bestInc:0, repairs:0},
+    stats:{earned:0, fires:0, done:0, failed:0, blackouts:0, played:0, built:0, bestInc:0, repairs:0, defis:0, patents:0, spread:0},
+    patents:0, cons:{}, rt:{}, sstars:{}, subs:{}, dysonRank:0, insur:false, spot:1, wind:.5, defis:[], defiWait:20, run:{},
     ach:{}, tut:0, hist:[], lastSeen:Date.now(), seenSites:{garage:true}, rules:Object.assign({},RULES0),
   };
   DC.seedRng(S, opts.seed != null ? opts.seed : (Math.random()*4294967296)>>>0);
@@ -37,7 +38,7 @@ DC.setupSite = function(S, id){
   S.siteId = id; S.w = site.start[0]; S.h = site.start[1]; S.exp = 0; S.gridLv = 0;
   S.cells = Array.from({length:S.w*S.h}, () => { const c = emptyCell(); c.T = site.amb + (S.rules.amb||0); return c; });
   S.offers = []; S.active = []; S.nextOffer = 3; S.ev = {cur:null, warn:null, next:150};
-  S.overload = 0; S.blackout = 0; S.mouse = null; S.hist = [];
+  S.overload = 0; S.blackout = 0; S.mouse = null; S.hist = []; S.defis = []; S.defiWait = 20; S.run = {}; S.spot = 1;
   S.seenSites[id] = true;
 };
 // mission / défi : partie paramétrée
@@ -54,15 +55,17 @@ DC.newScenario = function(o){
 
 // ---------- modificateurs ----------
 DC.mods = function(S){
-  const m = {inc:1, heat:1, cool:1, kw:1, elec:1, reward:1, slots:1, thr:0, rep:1, shares:1, wear:1};
+  const m = {inc:1, heat:1, cool:1, kw:1, elec:1, reward:1, slots:1, thr:0, rep:1, shares:1, wear:1, comp:1, sla:0, rp:1, defi:0, sec:0};
   for (const id in S.techs) { const fx = DC.T[id] && DC.T[id].fx; if (!fx) continue; for (const k in fx) m[k] += fx[k]; }
   m.cool += S.staff.eng * .10;
   m.reward += S.staff.sales * .05;
-  m.inc *= 1 + S.shares * .05;
+  m.inc *= DC.shareMul(S.shares);
   m.elec *= S.rules.elec || 1; m.wear *= S.rules.wear || 1;
   m.throttle = 70 + m.thr; m.fireT = 100 + m.thr;
   return m;
 };
+// bonus des Actions : +5 % chacune jusqu'à 200, puis rendement décroissant (racine)
+DC.shareMul = n => 1 + .05*Math.min(n,200) + .5*Math.sqrt(Math.max(0,n-200));
 DC.unlocked = (S,id) => { const b = B[id]; return (!b.unlock || !!S.techs[b.unlock]) && !(S.rules.forbid||[]).includes(id); };
 DC.site = S => DC.SITE[S.siteId];
 DC.idx = (S,x,y) => y*S.w + x;
@@ -78,7 +81,8 @@ DC.dayPhase = S => (S.t % DAY) / DAY;
 DC.isDay = S => DC.dayPhase(S) < .5;
 DC.daylight = S => DC.isDay(S) ? Math.sin(DC.dayPhase(S) * 2 * Math.PI) : 0;
 DC.ambient = S => DC.site(S).amb + (S.rules.amb||0) + (S.ev.cur && S.ev.cur.id==='heatwave' ? 15 : 0);
-DC.elecPrice = (S,m) => 1.0 * (DC.isDay(S) ? 1.4 : .6) * DC.site(S).price * (m || DC.mods(S)).elec;
+DC.elecFactor = S => (DC.isDay(S) ? 1.4 : .6) * (DC.spot ? DC.spot(S) : 1);
+DC.elecPrice = (S,m) => DC.elecFactor(S) * DC.site(S).price * (m || DC.mods(S)).elec;
 DC.count = (S,id) => S.cells.reduce((a,c) => a + (c.b && c.b.id===id ? 1 : 0), 0);
 DC.costOf = (S,id) => Math.round(B[id].cost * Math.pow(1.07, DC.count(S,id)));
 DC.expandCost = S => Math.round(400 * Math.pow(2.1, S.exp) * DC.site(S).price);
@@ -180,6 +184,10 @@ DC.doAction = function(S,a){
     case 'unhire':  return !!DC.S[a.id] && DC.fire_staff(S,a.id);
     case 'accept':  return typeof a.id==='string' && DC.accept(S,a.id);
     case 'cancel':  return typeof a.id==='string' && DC.cancel(S,a.id);
+    case 'rtech':   return typeof a.id==='string' && !!DC.RT[a.id] && DC.buyRt(S,a.id);
+    case 'cons':    return typeof a.id==='string' && !!DC.CN[a.id] && DC.buyCons(S,a.id);
+    case 'insur':   return DC.toggleInsur(S);
+    case 'dropDefi':return typeof a.id==='string' && DC.dropDefi(S,a.id);
   }
   return false;
 };
@@ -191,10 +199,11 @@ DC.genOffer = function(S, capRef){
   const type = pick(S,cl.types), have = capRef ? (capRef[type]||0) : ((S._d && S._d.comp[type]) || 0);
   const base = 2 * Math.pow(tier+1, 1.6);
   const amount = Math.max(1, Math.round(have>0 ? have*rnd(S,.45,1.05) + base*.3 : base*rnd(S,.8,1.4)));
-  const dur = Math.round(rnd(S,60,170)/10)*10, up = Math.min(.99, cl.up + rnd(S,-.03,.01));
-  const reward = Math.round(amount * dur * DC.CTYPE[type].rate * (1 + .2*tier) * (1 + (up-.8)*2));
-  return {id:Math.floor(r32(S,1)*1e9).toString(36), tier, client:cl.name, type, amount, dur, up, reward,
-    rp:Math.round(amount*dur*.004*(tier+1))+2, expire:120, el:0, ok:0};
+  const long = S.rep >= 15 && r32(S,1) < .25;
+  const dur = long ? Math.round(rnd(S,400,800)/50)*50 : Math.round(rnd(S,60,170)/10)*10, up = Math.min(.99, cl.up + rnd(S,-.03,.01) + (long ? .02 : 0));
+  const reward = Math.round(amount * dur * DC.CTYPE[type].rate * (1 + .2*tier) * (1 + (up-.8)*2) * (long ? 1.35 : 1));
+  return {id:Math.floor(r32(S,1)*1e9).toString(36), tier, client:cl.name, type, amount, dur, up, reward, long, pen:long ? Math.round(reward*.25) : 0,
+    rp:Math.round(amount*dur*.004*(tier+1))+2, expire:long ? 180 : 120, el:0, ok:0};
 };
 DC.accept = function(S,id){
   const m = DC.mods(S); if(S.active.length >= m.slots){ log(S,'Plus de place pour un contrat actif','bad'); return false; }
@@ -202,7 +211,7 @@ DC.accept = function(S,id){
   S.active.push(S.offers.splice(k,1)[0]); fx(S,'click'); tut(S,'contract'); return true;
 };
 DC.addContract = function(S,o){ if(S.active.length >= DC.mods(S).slots) return false; S.active.push(Object.assign({}, o, {el:0, ok:0})); return true; };
-DC.cancel = function(S,id){ const k = S.active.findIndex(o => o.id===id); if(k<0) return false; const c = S.active.splice(k,1)[0]; S.rep = Math.max(0, S.rep-1-c.tier*.5); log(S,`Contrat annulé (${c.client}) : réputation en baisse`,'bad'); return true; };
+DC.cancel = function(S,id){ const k = S.active.findIndex(o => o.id===id); if(k<0) return false; const c = S.active.splice(k,1)[0]; S.rep = Math.max(0, S.rep-1-c.tier*.5); if(c.pen){ S.money -= c.pen; log(S,`Pénalité de rupture : -${DC.fmt(c.pen)} $`,'bad'); } log(S,`Contrat annulé (${c.client}) : réputation en baisse`,'bad'); return true; };
 DC.allocated = (S,type) => S.active.filter(c => c.type===type).reduce((a,c) => a + c.amount, 0);
 DC.feasible = (S,o) => ((S._d && S._d.comp[o.type]) || 0) - DC.allocated(S,o.type) >= o.amount;
 
@@ -223,7 +232,8 @@ function startEvent(S){
   const site = DC.site(S), has = id => S.cells.some(c => c.b && c.b.id===id);
   const pool = []; for(const e of DC.EVENTS){ if(e.need && !has(e.need)) continue; let w = e.w;
     if(e.id==='outage') w += site.storm*2; if(e.id==='heatwave' && site.heatwave) w += site.heatwave*2;
-    if((e.id==='mouse'||e.id==='intern') && !S.cells.some(c => c.b)) continue; for(let k=0;k<w;k++) pool.push(e.id); }
+    if(e.site && !site[e.site]) continue; if(e.id==='audit' && !S.active.length) continue;
+    if((e.id==='mouse'||e.id==='intern'||e.id==='flare') && !S.cells.some(c => c.b)) continue; for(let k=0;k<w;k++) pool.push(e.id); }
   if(!pool.length) return;
   S.ev.warn = {id:pick(S,pool,0), t:8};
 }
@@ -232,6 +242,7 @@ function beginEvent(S,id){
   const anchors = S.cells.map((c,i) => i).filter(i => S.cells[i].b);
   if(id==='intern'){ const c = anchors.filter(i => !S.cells[i].b.off); if(c.length){ const i = pick(S,c); S.cells[i].b.off = true; S.cells[i].b.offT = 0; log(S,`Le stagiaire a débranché : ${B[S.cells[i].b.id].name}. Clique dessus !`,'warn'); } }
   if(id==='mouse' && anchors.length) S.mouse = {i:pick(S,anchors), t:12};
+  if(id==='flare'){ const c = anchors.filter(i => !S.cells[i].b.off); for(let k=0;k<3 && c.length;k++){ const i = c.splice(Math.floor(r32(S,1)*c.length),1)[0]; S.cells[i].b.off = true; S.cells[i].b.offT = 0; } }
   if(id==='cboom') S.crypto = 2.5; if(id==='ccrash') S.crypto = .3;
   fx(S,'alarm'); log(S,`Événement : ${e.name} — ${e.desc}`,'warn');
 }
@@ -239,6 +250,7 @@ function endEvent(S){
   const c = S.ev.cur; if(!c) return;
   if(c.id==='inspect'){ const inc = DC.lastInc(S); if(c.ok){ const g = Math.round(200 + inc*60); S.money += g; S.rep = Math.min(100, S.rep+2); log(S,`Inspection réussie : +${DC.fmt(g)} $ et réputation +2`,'good'); fx(S,'cash'); } else { S.rep = Math.max(0, S.rep-3); log(S,'Inspection ratée : réputation -3','bad'); } }
   if(c.id==='cboom' || c.id==='ccrash') S.crypto = 1;
+  if(c.id==='audit'){ if(c.ok){ const g = Math.round(300 + DC.lastInc(S)*80); S.money += g; S.rep = Math.min(100, S.rep+3); log(S,`Audit réussi : +${DC.fmt(g)} $ et réputation +3`,'good'); fx(S,'cash'); } else { S.rep = Math.max(0, S.rep-2); log(S,'Audit raté : un contrat n’était pas fourni. Réputation -2','bad'); } }
   S.ev.cur = null;
 }
 
@@ -269,11 +281,13 @@ DC.tick = function(S){
   if(S.blackout > 0){ S.blackout -= dt; d.act.fill(0); }
   for(let i=0;i<N;i++){ if(!d.act[i]) continue; const b = S.cells[i].b, def = B[b.id];
     if(def.kw > 0) d.kwUse += def.kw * m.kw * DC.lv(b,'kw'); else if(def.kw < 0) d.kwProd += -def.kw * DC.lv(b,'prod');
-    if(def.solar) d.kwProd += def.solar * DC.daylight(S) * site.sun * DC.lv(b,'prod');
+    if(def.solar) d.kwProd += def.solar * DC.daylight(S) * site.sun * DC.lv(b,'prod') * (ev==='dust' ? .2 : 1);
+    if(def.wind) d.kwProd += def.wind * (DC.windNow ? DC.windNow(S) : .5) * DC.lv(b,'prod');
+    if(b.id==='fusion') d.fusionOn = 1;
     if(def.fuel) d.fuel += def.fuel;
     if(def.ups) ups += def.ups + 15*(b.lvl-1);
     if(def.batt){ battN++; battCap += def.batt*DC.lv(b,'batt'); battStore += b.store; } }
-  if(battN){ const day = DC.isDay(S);
+  if(battN){ const day = DC.elecFactor(S) >= 1;
     for(let i=0;i<N;i++){ if(!d.act[i]) continue; const b = S.cells[i].b, def = B[b.id]; if(!def.batt) continue; const cap = def.batt*DC.lv(b,'batt');
       if(!day && b.store < cap && d.kwUse + d.battIn + 2 <= gridCap + d.kwProd){ b.store = Math.min(cap, b.store + 2*dt*10); d.battIn += 2; }
       else if(day && b.store > 0){ const out = Math.min(4, b.store/(dt*10)); b.store = Math.max(0, b.store - out*dt*10); d.battOut += out; } } }
@@ -284,12 +298,14 @@ DC.tick = function(S){
     else S.overload = Math.max(0, S.overload - dt*2);
   }
   d.ups = ups; d.demand = demand; d.battPct = battCap ? battStore/battCap : 0;
-  d.elec = Math.max(0, demand - d.kwProd - d.battOut) * DC.elecPrice(S,m);
+  const price = DC.elecPrice(S,m); d.elec = Math.max(0, demand - d.kwProd - d.battOut) * price;
+  // surplus revendu au réseau (40 % du prix, limité par la capacité du raccordement)
+  d.sold = Math.min(gridCap, Math.max(0, d.kwProd + d.battOut - demand)) * price * .4;
 
   // 3. chaleur (double buffer)
   const T = new Float64Array(N); for(let i=0;i<N;i++) T[i] = S.cells[i].T;
   const prod = new Float64Array(N), cool = new Float64Array(N), heatMul = new Float64Array(N).fill(1), radMul = new Float64Array(N).fill(1), extCap = new Float64Array(N);
-  const airEff = Math.max(.25, Math.min(1.4, 1.5 - amb/45)) * site.cool * (site.air||1) * (S.rules.air||1);
+  const airEff = Math.max(.25, Math.min(1.4, 1.5 - amb/45)) * site.cool * (site.air==null ? 1 : site.air) * (S.rules.air==null ? 1 : S.rules.air);
   for(let i=0;i<N;i++){ if(!d.act[i]) continue; const b = S.cells[i].b, def = B[b.id], n = def.size||1;
     if(def.immer) for(const j of DC.neigh8(S,i)) heatMul[j] *= (1-def.immer);
     if(def.rad){ radMul[i] *= def.rad; for(const j of DC.neigh8(S,i)) radMul[j] *= def.rad; }
@@ -318,7 +334,9 @@ DC.tick = function(S){
 
   // 4. incendies
   for(let i=0;i<N;i++){ const c = S.cells[i];
-    if(c.fire > 0){ c.fire -= dt * (S.staff.tech ? 6/Math.max(1, 6-S.staff.tech*1.2) : 1); if(c.fire <= 0){ c.fire = 0; c.burnt = 20; } continue; }
+    if(c.fire > 0){ c.fire -= dt * (S.staff.tech ? 6/Math.max(1, 6-S.staff.tech*1.2) : 1); if(c.fire <= 0){ c.fire = 0; c.burnt = 20; }
+      if(auth && r32(S,1) < dt*DC.spreadChance(S)){ const nb = DC.neigh4(S,i).map(j => DC.anchor(S,j)).filter(j => j>=0); if(nb.length){ S.stats.spread++; igniteCell(S, pick(S,nb), true); } }
+      continue; }
     if(c.burnt > 0){ c.burnt -= dt; continue; }
     if(c.b && auth && DC.blockT(S,i) >= m.fireT) igniteCell(S,i); }
 
@@ -332,9 +350,9 @@ DC.tick = function(S){
     if(def.cold){ if(Tb > def.cold) mul = 0; else { d.quantumOn++; if(auth) ach(S,'quant'); } }
     if(def.flow){ const [dx,dy] = DIRS[b.dir||0], [x,y] = DC.xy(S,i), fx_ = x-dx, fy = y-dy;
       const front = DC.inb(S,fx_,fy) ? S.cells[DC.idx(S,fx_,fy)].T : amb; if(front <= Math.max(30, amb+8)){ mul *= 1.1; d.fresh++; b._fresh = 1; } else b._fresh = 0; }
-    if(def.inc){ d.srv++; let g = def.inc * m.inc * mul * DC.lv(b,'inc') * (ev==='spike' ? 2 : ev==='friday' ? 3 : 1); if(def.id==='miner') g *= S.crypto; d.gross += g; }
-    if(def.comp) d.comp[def.comp[0]] += def.comp[1] * mul * DC.lv(b,'comp');
-    if(def.rp) d.rp += def.rp * mul * DC.lv(b,'rp');
+    if(def.inc){ d.srv++; let g = def.inc * m.inc * mul * DC.lv(b,'inc') * (ev==='spike' ? 2 : ev==='friday' ? 3 : 1); if(def.id==='miner') g *= S.crypto; if(ev==='viral' && def.comp && def.comp[0]==='web') g *= 2; d.gross += g; }
+    if(def.comp) d.comp[def.comp[0]] += def.comp[1] * mul * DC.lv(b,'comp') * m.comp;
+    if(def.rp) d.rp += def.rp * mul * DC.lv(b,'rp') * m.rp;
     if(def.recov){ let r = 0; for(const j of DC.neigh8(S,i)) r += Math.max(0, S.cells[j].T-35); d.recov += r * def.recov * .25 * DC.lv(b,'cool'); }
     if(auth){
       if(def.leak && r32(S,1) < dt/900){ const nb = DC.neigh4(S,i).map(j => DC.anchor(S,j)).filter(j => j>=0 && j!==i && !S.cells[j].b.off); if(nb.length){ const j = pick(S,nb); S.cells[j].b.off = true; S.cells[j].b.offT = 0; log(S,`Fuite du watercooling ! ${B[S.cells[j].b.id].name} en court-circuit (clique pour rebrancher)`,'warn'); fx(S,'break'); } }
@@ -342,13 +360,14 @@ DC.tick = function(S){
         if(b.wear >= 100){ b.wear = 100; b.broken = true; log(S,`PANNE : ${def.name} est hors service. Clique dessus pour réparer.`,'warn'); fx(S,'break'); } }
     }
   }
-  d.gross += d.recov;
-  d.sal = DC.salary(S);
-  d.net = d.gross - d.elec - d.fuel - d.sal;
+  d.gross += d.recov + d.sold;
+  d.sal = DC.salary(S); d.sec = auth && DC.secInc ? DC.secInc(S,m) : 0; d.gross += d.sec;
+  d.net = d.gross - d.elec - d.fuel - d.sal - (S.insur ? DC.insurCost(S) : 0);
   S.money += d.net * dt; S.rp += d.rp * dt;
   if(d.gross > 0) S.stats.earned += d.gross * dt;
   if(d.net > S.stats.bestInc) S.stats.bestInc = d.net;
   if(!auth) return;
+  if(DC.metaTick) DC.metaTick(S,dt,d,m);
 
   // fauché : le personnel démissionne, tata dépanne
   if(S.money < 0 && d.net < 0){ const st = DC.STAFF.slice().reverse().find(s => S.staff[s.id] > 0); if(st && (S._broke = (S._broke||0) + dt) > 5){ S.staff[st.id]--; S._broke = 0; log(S,`${st.name} a démissionné : plus de quoi le payer`,'bad'); } }
@@ -373,16 +392,17 @@ DC.tick = function(S){
   const left = Object.assign({}, d.comp);
   for(const c of S.active){ c.el += dt; if(left[c.type] >= c.amount){ left[c.type] -= c.amount; c.ok += dt; c.live = true; } else c.live = false;
     if(c.el >= c.dur){ const up = c.ok/c.el;
-      if(up >= c.up){ const r = Math.round(c.reward * m.reward); S.money += r; S.rp += c.rp; S.stats.earned += r; S.stats.done++; S.rep = Math.min(100, S.rep + (1+c.tier*.6)*m.rep);
+      if(up >= c.up - m.sla){ S.run.done = (S.run.done||0) + 1; const r = Math.round(c.reward * m.reward); S.money += r; S.rp += c.rp; S.stats.earned += r; S.stats.done++; S.rep = Math.min(100, S.rep + (1+c.tier*.6)*m.rep);
         log(S,`Contrat réussi (${c.client}) : +${DC.fmt(r)} $, +${c.rp} RP`,'good'); fx(S,'cash');
         if(c.tier===5) ach(S,'gov'); if(c.tier===7) ach(S,'space'); if(S.stats.done >= 10) ach(S,'c10'); }
-      else { S.stats.failed++; S.rep = Math.max(0, S.rep-(2+c.tier)); log(S,`Contrat raté (${c.client}) : disponibilité ${(up*100).toFixed(0)} % < ${(c.up*100).toFixed(0)} %`,'bad'); fx(S,'fail'); }
+      else { S.stats.failed++; S.rep = Math.max(0, S.rep-(2+c.tier)); if(c.pen){ S.money -= c.pen; log(S,`Pénalité SLA : -${DC.fmt(c.pen)} $`,'bad'); } log(S,`Contrat raté (${c.client}) : disponibilité ${(up*100).toFixed(0)} % < ${(c.up*100).toFixed(0)} %`,'bad'); fx(S,'fail'); }
       c.done = true; } }
   S.active = S.active.filter(c => !c.done);
   if(S.staff.sales && S.active.length < m.slots){ const f = S.offers.filter(o => DC.feasible(S,o)).sort((a,b) => b.reward-a.reward)[0]; if(f){ S.active.push(f); S.offers.splice(S.offers.indexOf(f),1); log(S,`Le commercial a signé : ${f.client}`,'info'); } }
 
   // 8. inspection, stats, succès, objectifs
   if(S.ev.cur && S.ev.cur.id==='inspect' && d.maxT >= 80) S.ev.cur.ok = false;
+  if(S.ev.cur && S.ev.cur.id==='audit' && S.active.some(c => !c.live)) S.ev.cur.ok = false;
   if(Math.round(S.t/dt) % 10 === 0){ S.hist.push(+d.net.toFixed(2)); if(S.hist.length > 300) S.hist.shift();
     if(S.stats.earned >= 1e4) ach(S,'k10'); if(S.stats.earned >= 1e6) ach(S,'m1'); if(S.stats.earned >= 1e9) ach(S,'b1');
     if(S.cells.every(c => c.b || c.p)) ach(S,'full');
@@ -390,9 +410,11 @@ DC.tick = function(S){
   if(d.srv && S.cells.some((c,i) => c.b && B[c.b.id].cool && DC.neigh4(S,i).some(j => { const a = DC.anchor(S,j); return a>=0 && B[S.cells[a].b.id].inc; }))) tut(S,'cool');
 };
 
-function igniteCell(S,i){
+function igniteCell(S,i,spread){
   const c = S.cells[i], id = c.b.id, f = DC.foot(S,i,DC.size(id)) || [i]; clearBlock(S,i);
-  for(const j of f) S.cells[j].fire = 6;
+  for(const j of f) S.cells[j].fire = DC.fireDur ? DC.fireDur(S) : 6;
+  if(DC.onFire) DC.onFire(S,id);
+  if(spread) log(S,`Le feu se propage : ${B[id].name} brûle aussi !`,'bad');
   S.stats.fires++; ach(S,'fire'); if(S.stats.fires >= 50) ach(S,'fire50');
   log(S,`INCENDIE : ${B[id].name} est parti en fumée !`,'bad'); fx(S,'fire',{i});
   if(id==='reactor'){ ach(S,'melt'); const [x,y] = DC.xy(S,i); for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++){ const X = x+dx, Y = y+dy; if(!DC.inb(S,X,Y)) continue; const j = Y*S.w+X, a = DC.anchor(S,j);
@@ -433,16 +455,17 @@ DC.newMission = function(id){ const M = DC.MISSIONS.find(x => x.id===id);
 // ---------- prestige ----------
 DC.score = S => Math.round(S.money + S.cells.reduce((a,c) => a + (c.b ? (c.b.paid||0)*.5 : 0), 0));
 DC.valuation = S => S.money + S.cells.reduce((a,c) => a + (c.b ? (c.b.paid||0)*.5 : 0), 0) + S.rp*20;
-DC.prestigeNeed = S => 6e5 * Math.pow(1 + S.prestiges, 2);
+DC.prestigeNeed = S => 6e5 * Math.pow(1 + S.prestiges, 2.4) * Math.pow(2.2, Math.max(0, S.prestiges - 3));
 DC.prestigeReady = S => S.mode==='career' && DC.valuation(S) >= DC.prestigeNeed(S);
-DC.sharesFor = S => Math.floor(10 * Math.sqrt(Math.max(0, DC.valuation(S))/1e6) * DC.mods(S).shares);
+DC.sharesFor = S => Math.floor(10 * Math.pow(Math.max(0, DC.valuation(S))/1e6, .42) * DC.mods(S).shares);
 DC.prestige = function(S, siteId){
   if(!DC.prestigeReady(S)) return false; const site = DC.SITE[siteId];
   const gain = DC.sharesFor(S); if(S.shares + gain < site.req) return false;
+  const prev = S.siteId, run = Object.assign({}, S.run), pat = DC.patentsFor ? DC.patentsFor(S,gain) : 0;
   S.shares += gain; S.prestiges++; ach(S,'prest'); if(siteId==='orbit') ach(S,'orbit');
   S.money = 250 + S.shares*100; S.rp = 0; S.rep = Math.min(30, S.rep*.3);
-  S.staff = {tech:0,eng:0,sales:0,manager:0}; S.crypto = 1;
-  DC.setupSite(S, siteId); log(S,`Nouveau site : ${site.name}. +${gain} Actions (bonus +${S.shares*5} % de revenus)`,'ach'); fx(S,'ach');
+  S.staff = {tech:0,eng:0,sales:0,manager:0}; S.crypto = 1; S.insur = false;
+  DC.setupSite(S, siteId); if(DC.afterPrestige) DC.afterPrestige(S, prev, gain, run, pat); log(S,`Nouveau site : ${site.name}. +${gain} Actions (bonus +${Math.round((DC.shareMul(S.shares)-1)*100)} % de revenus)`,'ach'); fx(S,'ach');
   return true;
 };
 
@@ -450,7 +473,7 @@ DC.prestige = function(S, siteId){
 DC.offline = function(S, now){
   const away = Math.max(0, (now - (S.lastSeen||now))/1000); S.lastSeen = now;
   if(away < 60 || S.mode !== 'career') return null;
-  const cap = (8 + S.staff.manager*2)*3600, eff = .5 + S.staff.manager*.08, t = Math.min(away, cap);
+  const cap = (8 + S.staff.manager*2)*3600, eff = .5 + S.staff.manager*.08 + .1*(DC.cons ? DC.cons(S,'c_off') : 0), t = Math.min(away, cap);
   const avg = S.hist.length ? S.hist.reduce((a,b) => a+b, 0)/S.hist.length : 0;
   const money = Math.max(0, avg)*t*eff;
   const rp = S.cells.reduce((a,c) => a + (c.b && c.b.id==='lab' ? DC.lv(c.b,'rp') : 0), 0) * t * eff;
@@ -465,7 +488,8 @@ DC.deserialize = function(str){
   const S = DC.newGame(); Object.assign(S, o);
   S.staff = Object.assign({tech:0,eng:0,sales:0,manager:0}, o.staff); S.stats = Object.assign(DC.newGame().stats, o.stats);
   S.ev = o.ev || {cur:null,warn:null,next:120}; S.seenSites = o.seenSites || {garage:true}; S.rules = Object.assign({}, RULES0, o.rules||{});
-  S.atk = o.atk || {ddos:0,cut:0}; S.mode = o.mode || 'career'; if(!o.rng) DC.seedRng(S, (Math.random()*4294967296)>>>0);
+  S.atk = o.atk || {ddos:0,cut:0}; S.mode = o.mode || 'career';
+  for(const k of ['cons','rt','sstars','subs','run']) S[k] = Object.assign({}, o[k]||{}); S.defis = Array.isArray(o.defis) ? o.defis : []; S.patents = +o.patents||0; S.dysonRank = +o.dysonRank||0; if(!o.rng) DC.seedRng(S, (Math.random()*4294967296)>>>0);
   for(const c of S.cells){ if(c.p === undefined) c.p = null; if(c.b){ if(!B[c.b.id]){ c.b = null; continue; } const b = c.b; if(b.lvl == null) b.lvl = 1; if(b.wear == null) b.wear = 0; if(b.dir == null) b.dir = 0; if(b.broken == null) b.broken = false; } }
   return S;
 };
@@ -484,7 +508,8 @@ DC.unpackCells = function(S,from,arr){
   for(const c of S.cells) if(!c.b) c.p = null;
   for(let i=0;i<S.cells.length;i++){ const b = S.cells[i].b; if(b && DC.size(b.id)>1){ const f = DC.foot(S,i,DC.size(b.id)); if(f){ const [x,y] = DC.xy(S,i); for(const j of f) if(j!==i){ const [X,Y] = DC.xy(S,j); S.cells[j].b = null; S.cells[j].p = [X-x,Y-y]; } } } }
 };
-const HEAD = ['t','money','rp','rep','shares','siteId','w','h','exp','gridLv','techs','staff','offers','active','nextOffer','ev','overload','blackout','crypto','mouse','atk','rules','mode','stats'];
+const HEAD = ['t','money','rp','rep','shares','siteId','w','h','exp','gridLv','techs','staff','offers','active','nextOffer','ev','overload','blackout','crypto','mouse','atk','rules','mode','stats',
+  'patents','cons','rt','sstars','subs','dysonRank','insur','spot','wind','defis','run','prestiges'];
 DC.packHead = S => { const o = {}; for(const k of HEAD) o[k] = S[k]; o.offers = S.offers.map(x => ({...x})); o.active = S.active.map(x => ({...x})); return o; };
 DC.unpackHead = function(S,h){
   if(!h || typeof h !== 'object' || !DC.SITE[h.siteId]) return false;

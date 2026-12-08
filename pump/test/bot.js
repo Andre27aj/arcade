@@ -1,4 +1,4 @@
-require('../js/data.js');require('../js/sim.js');const PE=globalThis.PE,I=PE.I;
+require('../js/data.js');require('../js/sim.js');require('../js/meta.js');const PE=globalThis.PE,I=PE.I;
 function freeSpot(S,id){for(let y=0;y<S.h;y++)for(let x=0;x<S.w;x++){if(PE.canPlace(S,id,x,y)){ // vérifier qu'on ne bloque pas l'accès
   S.items.push({uid:999999998,id,x,y,lvl:1,q:[]});PE.touch(S);const L=PE.layout(S);const ok=S.items.every(it=>it.uid===999999998||L.spots[it.uid]>=0)&&L.spots[999999998]>=0;S.items.pop();PE.touch(S);if(ok)return[x,y]}}return null}
 function step(S){const d=S._d;if(!d)return;const h=d.hype;
@@ -12,7 +12,11 @@ function step(S){const d=S._d;if(!d)return;const h=d.hype;
   if(S.staff.coach<2&&S.money>PE.hireCost(S,'coach')*3)PE.hire(S,'coach');
   const base=['dumb','tread','bench','locker'];const need=base.find(id=>!S.items.some(it=>it.id===id));
   if(need){if(S.money>PE.costOf(S,need)){const p=freeSpot(S,need);if(p)PE.place(S,need,p[0],p[1])}return}
-  const want=['fount','shower','mirror','bar'].find(id=>!S.items.some(it=>it.id===id)&&PE.unlocked(S,id)&&S.money>PE.costOf(S,id));
+  // savoir-faire le moins cher, poulains, franchises
+  const kn=PE.KNOW.filter(k=>PE.canLearn(S,k.id)).sort((a,b)=>PE.knowCost(S,a.id)-PE.knowCost(S,b.id))[0];if(kn&&S.money>PE.knowCost(S,kn.id)*2.5)PE.learn(S,kn.id);
+  S.prot.forEach((p,i)=>{if(p.cd>0)return;const C=PE.COMPS.filter(C=>PE.compChance(p,C)>=.6&&PE.compFee(S,C.id)<S.money*.3).pop();if(C)PE.compete(S,i,C.id)});
+  S.franchises.forEach((f,i)=>{if(S.money>PE.investCost(S,f)*3)PE.invest(S,i)});
+  const want=['fount','shower','mirror','bar','shop','studio','sauna','pbox'].find(id=>!S.items.some(it=>it.id===id)&&PE.unlocked(S,id)&&S.money>PE.costOf(S,id));
   if(want){const p=freeSpot(S,want);if(p){PE.place(S,want,p[0],p[1]);return}}
   // machine la plus demandée : muscle avec le plus de clients en attente / sans machine
   const dem={};for(const c of S.clients){const m=c.prog&&c.prog[c.step];if(m)dem[m]=(dem[m]||0)+(c.st==='wait'?2:1)}
