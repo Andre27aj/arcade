@@ -1,6 +1,8 @@
-# Pump Empire — Gym Tycoon
+# Pump Empire
 
-Jeu web en JavaScript pur (aucune dépendance). Ouvre `index.html`.
+Gym tycoon en JavaScript pur, sans dépendance ni build. Ouvre `index.html`, ou [joue en ligne](https://ajoaquim.com/arcade/pump/). Fait partie de l'[Arcade](../README.md).
+
+## Structure
 
 | Fichier | Rôle |
 |---|---|

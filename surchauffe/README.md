@@ -1,6 +1,6 @@
-# Surchauffe — Data Center Tycoon
+# Surchauffe
 
-Jeu web en JavaScript pur (aucune dépendance, aucun build). Ouvre `index.html` dans un navigateur et ça tourne.
+Data center tycoon en JavaScript pur, sans dépendance ni build. Ouvre `index.html`, ou [joue en ligne](https://ajoaquim.com/arcade/surchauffe/). Fait partie de l'[Arcade](../README.md).
 
 ## Structure
 
@@ -44,17 +44,16 @@ Premier prestige ≈ 1 h, Orbite ≈ 3 h 20, Lune ≈ 3 h 45, Mars ≈ 4 h 35, E
 L'exigence de prestige devient exponentielle après le 4e (`DC.prestigeNeed`), et les Actions rapportent moins au-delà de 200 (`DC.shareMul`).
 Un humain met en pratique 2 à 3 fois plus longtemps.
 
-## Prochaines étapes possibles
-- Multijoueur : coop sur une grille partagée et versus « marché du cloud » avec Cloudflare Durable Objects. La simulation est déjà séparée du DOM, donc elle peut tourner côté serveur.
-- Classement asynchrone avec une graine partagée (passer `Math.random` par un RNG à graine dans `sim.js`).
-- Blocs de 1×2 (le rack haute densité du document de conception).
-- Assets pixel art pour remplacer les dessins en code (`drawBlock` dans `render.js`).
-
-## v2
+## Multijoueur et mécaniques
 - `js/net.js` : multijoueur temps réel (capacité `room` des artefacts claude.ai) et classement (capacité `db`, documents `lb/<id>`).
   - Coop : l'hôte fait tourner la simulation et envoie un instantané compact chaque seconde (`snaph` + `snapc`, messages ≤ 4 Ko). Les clients envoient leurs actions (`act`). Si l'hôte part, le plus petit pair restant reprend la partie.
   - Versus : même graine pour tous, marché de contrats partagé tenu par l'hôte (`market`, `claim`), sabotages (`atk`), scores en présence.
 - `DC.doAction` : toutes les actions joueur passent par un seul dispatcher validé (solo, hôte, réseau).
-- Nouvelles mécaniques : souffle d'air chaud orienté (touche R), blocs 2×2, améliorations niveau 1-3, usure et pannes.
-- Campagne de 10 missions (`DC.MISSIONS`), défi hebdo à graine (`DC.weekly`), écran titre, musique générative.
+- Mécaniques : souffle d'air chaud orienté (touche R), blocs 2×2, améliorations niveau 1-3, usure et pannes.
+- Défi hebdo à graine (`DC.weekly`), écran titre, musique générative.
 - Tests : `test/mis.js` (missions), `test/v2.js` (mécaniques), `test/multi.py` + `test/mock-claude.js` (deux onglets avec une fausse `room`).
+
+## Prochaines étapes possibles
+- Classement asynchrone avec une graine partagée (passer `Math.random` par un RNG à graine dans `sim.js`).
+- Blocs de 1×2 (le rack haute densité du document de conception).
+- Assets pixel art pour remplacer les dessins en code (`drawBlock` dans `render.js`).

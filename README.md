@@ -1,5 +1,7 @@
 <div align="center">
 
+<sub>**Français** · [English](README.en.md)</sub>
+
 <img src="cover.jpg" alt="Arcade : Pump Empire, Surchauffe et Donkey Dodge" width="100%">
 
 <br>
@@ -33,7 +35,7 @@
 **Gym tycoon.** Monte ta salle de muscu depuis un sous-sol de cité. Pose les machines, embauche, règle le prix de l'entrée et fais grimper la Hype pour attirer des clients plus costauds.
 
 - Clients avec un programme, une patience et des envies
-- Campagne de 8 missions, défi de la semaine
+- Campagne de 20 missions, défi de la semaine
 - Coop et guerre de quartier en ligne
 - **Tout améliorer / tout réparer** en un clic
 
@@ -49,7 +51,7 @@
 
 - Vrai modèle thermique : la chaleur se diffuse case par case
 - Contrats Web, Stockage, IA et Crypto, recherche, personnel
-- 10 missions, du garage à l'orbite basse
+- 20 missions, du garage à l'orbite basse
 - **Tout améliorer / tout réparer** en un clic
 
 [▶ Jouer](https://ajoaquim.com/arcade/surchauffe/)
