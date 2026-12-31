@@ -141,3 +141,7 @@ node surchauffe/test/mis.js
 ## 👥 Credits
 
 **Donkey Dodge** is a student project by **Clément Hebraut**, **Adam Hadj Isa**, **Lisa Martins-Silva**, **André Albuquerque Joaquim** and **Roman Delporte**. Sprites and music come from the [original repository](https://github.com/Andre27aj/Donkey-Dodge).
+
+## 📄 License
+
+MIT, see [LICENSE](LICENSE), **except Donkey Dodge**: the `dodge/` folder and its images belong to the authors of the student project, all rights reserved.

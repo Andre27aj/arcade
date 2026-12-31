@@ -1,0 +1,6 @@
+Donkey Dodge n'est pas couvert par la licence MIT de ce dépôt.
+Projet étudiant de Clément Hebraut, Adam Hadj Isa, Lisa Martins-Silva,
+André Albuquerque Joaquim et Roman Delporte. Tous droits réservés à ses auteurs.
+
+Donkey Dodge is not covered by this repository's MIT license.
+Student project by the authors listed above. All rights reserved by its authors.
